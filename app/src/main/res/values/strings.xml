@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">APK Editor Master</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_projects">Projects</string>
+    <string name="nav_settings">Settings</string>
+    <string name="basic_tools_title">Basic Tools</string>
+    <string name="basic_tools_subtitle">Select an APK, installed app, or saved project</string>
+    <string name="binary_tools_title">Reverse &amp; Binary Suite</string>
+    <string name="binary_tools_subtitle">Resources, manifests, splits, native libs, DEX &amp; SQLite</string>
+    <string name="action_select_apk">Select APK File</string>
+    <string name="action_select_apk_desc">Pick an .apk archive from device storage to inspect or edit</string>
+    <string name="action_installed_apps">Installed Apps</string>
+    <string name="action_installed_apps_desc">Inspect, extract, or edit an installed application</string>
+    <string name="action_saved_projects">Saved Projects</string>
+    <string name="action_saved_projects_desc">Resume unpacked workspaces and export rebuilt APKs</string>
+    <string name="action_sign_verify">Sign &amp; Verify APK</string>
+    <string name="action_sign_verify_desc">Inspect JAR/APK signatures and re-sign packages</string>
+    <string name="action_arsc_editor">ARSC Resource Editor</string>
+    <string name="action_arsc_editor_desc">Browse and edit compiled resources.arsc string pools</string>
+    <string name="action_axml_viewer">AXML Manifest Viewer</string>
+    <string name="action_axml_viewer_desc">Decode binary AndroidManifest.xml and layout XML</string>
+    <string name="action_split_converter">Split APK Converter</string>
+    <string name="action_split_converter_desc">Merge .apks, .apkm, .xapk or split APKs into one APK</string>
+    <string name="action_so_editor">SO / ELF Editor</string>
+    <string name="action_so_editor_desc">Inspect ELF headers, sections, and patch native strings</string>
+    <string name="action_dex_tools">DEX &amp; String Tools</string>
+    <string name="action_dex_tools_desc">Analyze classes.dex headers, strings, and XOR encryption</string>
+    <string name="action_sqlite_editor">SQLite DB Editor</string>
+    <string name="action_sqlite_editor_desc">Browse tables, run queries, and edit .db records</string>
+    <string name="action_color_converter">Smali Color Converter</string>
+    <string name="action_color_converter_desc">Convert ARGB hex colors to Smali constants &amp; back</string>
+    <string name="action_patch_templates">Patch &amp; Toast Studio</string>
+    <string name="action_patch_templates_desc">Manage patch rules, Smali templates, and toast payloads</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_copy">Copy to clipboard</string>
+    <string name="cd_export">Export file</string>
+    <string name="cd_share">Share file</string>
+    <string name="cd_delete">Delete</string>
+    <string name="cd_add">Add</string>
+    <string name="cd_save">Save changes</string>
+    <string name="cd_more_options">More options</string>
+</resources>

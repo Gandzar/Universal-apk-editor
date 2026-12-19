@@ -1,0 +1,8 @@
+{
+  "name": "APK Editor Master",
+  "description": "Android APK inspection, binary XML manifest decoding, ARSC resource editing, split-APK merging, JAR v1 signing & verification, DEX/ELF analysis, SQLite editing, and Smali color tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
