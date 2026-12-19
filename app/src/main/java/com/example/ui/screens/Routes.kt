@@ -15,4 +15,8 @@ object Routes {
     const val COLOR_CONVERTER = "color_converter"
     const val PATCH_TEMPLATES = "patch_templates"
     const val SETTINGS = "settings"
+    const val HELP = "help"
+    const val CHANGELOGS = "changelogs"
+    const val ABOUT_MOD = "about_mod"
+    const val PERMISSIONS = "permissions"
 }

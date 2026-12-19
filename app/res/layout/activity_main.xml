@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:orientation="vertical"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ScrollView
+        android:scrollbars="none"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:fillViewport="true"
+        android:layout_weight="1">
+        <LinearLayout
+            android:gravity="center"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <TextView
+                android:textColor="?attr/windowTitle"
+                android:ellipsize="end"
+                android:gravity="start"
+                android:id="@+id/line1"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Released by Rizki Rizaldi"/>
+            <TextView
+                android:textColor="?attr/windowTitle"
+                android:ellipsize="end"
+                android:gravity="start"
+                android:id="@+id/line3"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Released by Rizki Rizaldi"/>
+            <RizallVia
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:layout_marginBottom="20dp"/>
+            <androidx.cardview.widget.CardView
+                android:id="@+id/btn_apk"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="@string/action_apk"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="@string/action_apk_desc"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:id="@+id/btn_app"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="@string/action_app"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="@string/action_app_desc"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:id="@+id/btn_prj"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="@string/action_prj"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="@string/action_prj_desc"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:onClick="rizalE"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="Choose Extract Apk"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="Extract App Supports Split"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:onClick="rizaladdd"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="Add Patch Toast"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="Added in-app toast"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:onClick="rizalC"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="Apk Conversion"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="Convert Apps Like Apks Apkm Xapk"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:visibility="gone"
+                android:onClick="rizalstr"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="Encryption String"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="Your DEX String Encryption shrinks"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:visibility="gone"
+                android:onClick="rizall"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="Encryption Resource"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="Confuse some of your app resources"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:onClick="rizalldex"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="Encryption DEX"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="Your DEX encryption is secure now"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:onClick="rizalSO"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="SO File Editor"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="Edit SO files in app"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:onClick="rizalsmali"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="Smali to Color"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="Convert color to smali or vice versa"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:onClick="rizalarsc"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="Arsc Editor"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="Select file (.arsc) to edit it"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:id="@+id/btn_odex"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="@string/action_odex"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="@string/action_odex_desc"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:id="@+id/btn_sign"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="@string/action_sign"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="@string/action_sign_desc"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:id="@+id/btn_verify"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="@string/action_verify"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="@string/action_verify_desc"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:id="@+id/btn_db"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="@string/action_db"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="@string/action_db_desc"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:id="@+id/btn_settings"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="@string/action_sett"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="@string/action_sett_desc"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+            <androidx.cardview.widget.CardView
+                android:id="@+id/btn_exit"
+                app:cardBackgroundColor="?attr/btnMain"
+                style="@style/MD.A">
+                <RelativeLayout style="@style/MD.B">
+                    <TextView
+                        android:text="@string/action_exit"
+                        style="@style/MD.C"/>
+                    <TextView
+                        android:text="@string/action_exit_desc"
+                        style="@style/MD.D"/>
+                </RelativeLayout>
+            </androidx.cardview.widget.CardView>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

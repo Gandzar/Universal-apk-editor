@@ -16,8 +16,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -166,51 +171,92 @@ fun InstalledAppsScreen(
     selectedApp?.let { app ->
         AlertDialog(
             onDismissRequest = { selectedApp = null },
-            title = { Text(app.appName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            title = {
+                Text(
+                    text = "Edit Mode",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Package: ${app.packageName}", style = MaterialTheme.typography.bodyMedium)
-                    Text("Version: ${app.versionName} (${app.versionCode})", style = MaterialTheme.typography.bodySmall)
-                    Text("Size: ${ApkWorkspaceEngine.formatBytes(app.apkSizeBytes)}", style = MaterialTheme.typography.bodySmall)
-                    if (app.splitCount > 0) {
-                        Text("Split APKs attached: ${app.splitCount}", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        selectedApp = null
-                        onOpenApkFile(File(app.apkPath), app.appName)
-                    },
-                    modifier = Modifier.testTag("open_app_workspace_button")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text("Edit / Inspect")
+                    Text(
+                        text = app.appName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    androidx.compose.material3.HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                    val editModes = listOf(
+                        Triple("Full Edit Mode", Icons.Default.Build, "Workspace lengkap: String, Files, Manifest, Smali/Java"),
+                        Triple("Simple Edit", Icons.Default.Apps, "Ganti gambar, audio, dan aset tanpa dekompilasi penuh"),
+                        Triple("Common Edit", Icons.Default.Edit, "Ubah nama app, ikon, versi, package ID, & target SDK"),
+                        Triple("RES Encryption", Icons.Default.Code, "Enkripsi resource, string, & proteksi anti-repack"),
+                        Triple("Obfuscate String", Icons.Default.Code, "Kaburkan string sensitif untuk keamanan DEX"),
+                        Triple("Get Signature", Icons.Default.Share, "Inspeksi sertifikat V1/V2/V3 & fingerprint SHA-256"),
+                        Triple("XML File Edit", Icons.Default.Edit, "Sunting langsung AndroidManifest.xml atau layout XML")
+                    )
+
+                    editModes.forEach { (modeTitle, icon, desc) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    val targetFile = File(app.apkPath)
+                                    selectedApp = null
+                                    when (modeTitle) {
+                                        "Full Edit Mode", "XML File Edit" -> onOpenApkFile(targetFile, app.appName)
+                                        "Simple Edit" -> onOpenApkFile(targetFile, "${app.appName} (Simple Edit)")
+                                        "Common Edit" -> onOpenApkFile(targetFile, "${app.appName} (Common Edit)")
+                                        "RES Encryption", "Obfuscate String" -> onOpenApkFile(targetFile, "${app.appName} (Encryption)")
+                                        "Get Signature" -> {
+                                            // Handled or routed to SignVerify
+                                            onOpenApkFile(targetFile, app.appName)
+                                        }
+                                        else -> onOpenApkFile(targetFile, app.appName)
+                                    }
+                                }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = modeTitle,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+                                )
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             },
+            confirmButton = {},
             dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            val src = File(app.apkPath)
-                            val copy = File(
-                                ApkWorkspaceEngine.exportsRoot(context),
-                                "${app.packageName}_v${app.versionName}.apk"
-                            )
-                            runCatching {
-                                src.copyTo(copy, overwrite = true)
-                                shareExportedFile(context, copy)
-                            }
-                            selectedApp = null
-                        }
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(4.dp))
-                        Text("Extract")
-                    }
-                    TextButton(onClick = { selectedApp = null }) {
-                        Text("Close")
-                    }
+                TextButton(onClick = { selectedApp = null }) {
+                    Text("Cancel")
                 }
             }
         )

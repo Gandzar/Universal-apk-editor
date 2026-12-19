@@ -1,0 +1,17 @@
+version: 2.7.0
+apkFileName: app-original.apk
+isFrameworkApk: false
+usesFramework:
+  ids:
+  - 1
+sdkInfo:
+  minSdkVersion: '14'
+  targetSdkVersion: '27'
+packageInfo:
+  forced-package-id: '127'
+versionInfo:
+  versionCode: '114'
+  versionName: 1.14R
+doNotCompress:
+- resources.arsc
+- assets/0AC93FCC46ACA95C8326BA22E71F55C9

@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android" android:key="ROOT">
+    <PreferenceCategory
+        android:layout="@layout/mtrl_pref_category"
+        android:title="Apk Editor Master Update">
+        <Preference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Check Update"
+            android:key="rizalupdate"
+            android:summary="See if there is latest version or not"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Show update dialog"
+            android:key="ShowUpdate"
+            android:summary="Show update dialog popup in apk info"
+            android:defaultValue="true"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Vibration"
+            android:key="RizalVibrate"
+            android:summary="Turn on vibration on all buttons"/>
+        <Preference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/pref_title_clean_str"
+            android:key="clean_str"
+            android:summary="@string/pref_summary_clean_str"/>
+        <Preference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/pref_title_clean_res"
+            android:key="clean_res"
+            android:summary="@string/pref_summary_clean_res"/>
+        <Preference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/pref_title_clean_mf"
+            android:key="clean_mf"
+            android:summary="@string/pref_summary_clean_mf"/>
+    </PreferenceCategory>
+    <PreferenceCategory
+        android:layout="@layout/mtrl_pref_category"
+        android:title="Choose Extract Apk">
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Only Splits"
+            android:key="onlySplits"
+            android:summary="Extract app only show Splits"/>
+        <EditTextPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Path Folder Storage"
+            android:key="exFolder"
+            android:summary="Set your folder here to save the app after it&apos;s extract"
+            android:dialogTitle="Path Folder Storage"/>
+    </PreferenceCategory>
+    <PreferenceCategory
+        android:layout="@layout/mtrl_pref_category"
+        android:title="Dex Encryption">
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Non-active Multi DEX"
+            android:key="multidex"
+            android:summary="On / Off Set multiple Dex when encrypting it"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Detection Virtual"
+            android:key="cb_checkVirtual"
+            android:summary="On / Off Set Check Emulator"
+            android:defaultValue="false"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Detection Xposed"
+            android:key="cb_checkXposed"
+            android:summary="On / Off Set Check Xposed"
+            android:defaultValue="false"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Detection Root"
+            android:key="cb_checkRoot"
+            android:summary="On / Off Set Check ROOT"
+            android:defaultValue="false"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Detection VPN"
+            android:key="cb_checkVPN"
+            android:summary="On / Off Set Check VPN"
+            android:defaultValue="false"/>
+    </PreferenceCategory>
+    <PreferenceCategory
+        android:layout="@layout/mtrl_pref_category"
+        android:title="Encryption String">
+        <EditTextPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Manage Folder Storage"
+            android:key="folderStr"
+            android:summary="Set your folder here to save the app after it&apos;s encrypted"
+            android:dialogTitle="Manage Folder Storage"/>
+        <EditTextPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:hint="Lcom/package/name/Class"
+            android:title="Skip smali files from encryption (V1)"
+            android:key="smali1"
+            android:summary="Set the smali file so that it is not encrypted, enter the smali package or class so that it is skipped during the encryption process"
+            android:dialogTitle="Skip smali files from encryption (V1)"/>
+        <EditTextPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:hint="Lcom/package/name/Class"
+            android:title="Skip smali files from encryption (V2)"
+            android:key="smali2"
+            android:summary="Set the smali file so that it is not encrypted, enter the smali package or class so that it is skipped during the encryption process"
+            android:dialogTitle="Skip smali files from encryption (V2)"/>
+        <EditTextPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:hint="Lcom/package/name/Class"
+            android:title="Skip smali files from encryption (V3)"
+            android:key="smali3"
+            android:summary="Set the smali file so that it is not encrypted, enter the smali package or class so that it is skipped during the encryption process"
+            android:dialogTitle="Skip smali files from encryption (V3)"/>
+        <EditTextPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:hint="Lcom/package/name/Class"
+            android:title="Skip smali files from encryption (V4)"
+            android:key="smali4"
+            android:summary="Set the smali file so that it is not encrypted, enter the smali package or class so that it is skipped during the encryption process"
+            android:dialogTitle="Skip smali files from encryption (V4)"/>
+        <EditTextPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:hint="Lcom/package/name/Class"
+            android:title="Skip smali files from encryption (V5)"
+            android:key="smali5"
+            android:summary="Set the smali file so that it is not encrypted, enter the smali package or class so that it is skipped during the encryption process"
+            android:dialogTitle="Skip smali files from encryption (V5)"/>
+    </PreferenceCategory>
+    <PreferenceCategory
+        android:layout="@layout/mtrl_pref_category"
+        android:title="@string/appearance"
+        android:key="Appearance">
+        <Preference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/layout_title"
+            android:key="style_buttons"
+            android:summary="Set Home Style Display"/>
+        <com.gmail.heagoo.apkeditor.util.IconPickerPreference
+            android:entries="@array/appicon_key"
+            android:layout="@layout/mtrl_pref_item_icons"
+            android:title="@string/launcher_icon"
+            android:key="MyIcon"
+            android:entryValues="@array/appicon_value"/>
+        <ListPreference
+            android:entries="@array/language_key"
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/preferred_language"
+            android:key="md_lang"
+            android:summary="%s"
+            android:entryValues="@array/language_value"/>
+        <Preference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/theme_title"
+            android:key="md_theme"/>
+    </PreferenceCategory>
+    <Preference
+        android:layout="@layout/mtrl_pref_separator"
+        android:selectable="false"/>
+    <PreferenceCategory
+        android:layout="@layout/mtrl_pref_category"
+        android:title="@string/app_display">
+        <ListPreference
+            android:entries="@array/listanimation_entry"
+            android:title="List Animation"
+            android:key="key_rizal_animation"
+            android:summary="%s"
+            android:defaultValue="11"
+            android:entryValues="@array/listanimation_value"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Change Text Home"
+            android:key="rizalvia2020"
+            android:summary="Change development text on homepage"/>
+        <ListPreference
+            android:entries="@array/order_key"
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/app_list_order"
+            android:key="AppListOrder"
+            android:entryValues="@array/order_value"/>
+        <EditTextPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:hint="Fill in the text here"
+            android:title="Change Whole Toast"
+            android:key="RizalToast"
+            android:summary="Editing Show Toast"
+            android:dialogTitle="Replace whole toast"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Show Entire Toast"
+            android:key="ShowRizalToast"
+            android:summary="On / Off Set Toast Across All In-App Activities"
+            android:defaultValue="true"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="Show Home Dialog"
+            android:key="rizalDialog"
+            android:summary="On / Off Set Dialog Home"
+            android:defaultValue="true"/>
+    </PreferenceCategory>
+    <Preference
+        android:layout="@layout/mtrl_pref_separator"
+        android:selectable="false"/>
+    <PreferenceCategory
+        android:layout="@layout/mtrl_pref_category"
+        android:title="@string/apk_decoding"
+        android:key="DecodeCategory">
+        <ListPreference
+            android:entries="@array/decode_mode_key"
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/decode_mode"
+            android:key="DecodeMode"
+            android:dialogTitle="@string/decode"
+            android:entryValues="@array/decode_mode_value"/>
+        <EditTextPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:maxLength="2"
+            android:title="@string/smali_api_level"
+            android:key="SmaliApiLevel"
+            android:summary="@string/smali_api_summary"
+            android:inputType="numberDecimal"/>
+        <EditTextPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/decode_dir"
+            android:key="DecodeDirectory"
+            android:summary="@string/decode_dir_summary_may_change"/>
+    </PreferenceCategory>
+    <Preference
+        android:layout="@layout/mtrl_pref_separator"
+        android:selectable="false"/>
+    <PreferenceCategory
+        android:layout="@layout/mtrl_pref_category"
+        android:title="@string/apk_building"
+        android:key="ApkBuilding">
+        <MultiSelectListPreference
+            android:entries="@array/sign_names"
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/sign_version"
+            android:key="SignatureVersion"
+            android:summary="@string/sign_version_summary"
+            android:defaultValue="@array/sign_defaults"
+            android:entryValues="@array/sign_values"/>
+        <com.gmail.heagoo.apkeditor.KeyListPreference
+            android:entries="@array/signer_key"
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/sign_apk_with"
+            android:key="SignApkWith"
+            android:summary="@string/sign_apk_with_summary"
+            android:entryValues="@array/signer_value_dont_translate"/>
+        <ListPreference
+            android:entries="@array/output_apkname_key"
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/output_apk_name"
+            android:key="OutputApkName"
+            android:summary="@string/output_apk_name_summary"
+            android:entryValues="@array/output_apkname_value"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/smali_editing"
+            android:key="SmaliEditingEnabled"
+            android:summary="@string/smali_edit_summary"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/rebuild_confirmation"
+            android:key="RebuildConfirmation"
+            android:summary="@string/rebuild_confirm_d_summary"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/external_editor"
+            android:key="ExternalEditor"
+            android:summary="@string/external_editor_d_summary"/>
+        <ListPreference
+            android:entries="@array/file_extract_rename_key"
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/file_rename"
+            android:key="FileRenameOption"
+            android:summary="@string/file_extract_rename_summary"
+            android:entryValues="@array/file_extract_rename_value"/>
+    </PreferenceCategory>
+    <Preference
+        android:layout="@layout/mtrl_pref_separator"
+        android:selectable="false"/>
+    <PreferenceCategory
+        android:layout="@layout/mtrl_pref_category"
+        android:title="@string/others">
+        <Preference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/clean_garbage"
+            android:key="CleanGarbage"
+            android:summary="@string/clean_garbage_summary"/>
+    </PreferenceCategory>
+    <PreferenceCategory
+        android:layout="@layout/mtrl_pref_category"
+        android:title="Apk Conversion">
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/dup_0x7f06001f"
+            android:key="signEnable"
+            android:defaultValue="true"
+            android:summaryOn="@string/dup_0x7f06001e"
+            android:summaryOff="@string/dup_0x7f06001d"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/dup_0x7f06001b"
+            android:key="moduleEnable"
+            android:defaultValue="false"
+            android:summaryOn="@string/dup_0x7f06001a"
+            android:summaryOff="@string/dup_0x7f060019"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/dup_0x7f06000d"
+            android:key="extractNativeLibsEnable"
+            android:defaultValue="false"
+            android:summaryOn="@string/dup_0x7f06000c"
+            android:summaryOff="@string/dup_0x7f06000b"/>
+        <SwitchPreference
+            android:layout="@layout/mtrl_pref_item"
+            android:title="@string/dup_0x7f060017"
+            android:key="mismatchingPackagesEnable"
+            android:defaultValue="false"
+            android:summaryOn="@string/dup_0x7f060016"
+            android:summaryOff="@string/dup_0x7f060015"/>
+    </PreferenceCategory>
+</PreferenceScreen>

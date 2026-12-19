@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android" android:key="pref_root">
+    <net.margaritov.preference.colorpicker.ColorPickerPreference
+        android:layout="@layout/mtrl_pref_item"
+        android:title="Pick Color"
+        android:key="pref_pick_color"
+        alphaSlider="true"/>
+    <editor.rizal.via.color.warnasmaliconverter.PreferenceHasilWarnaSmali
+        android:layout="@layout/mtrl_pref_item"
+        android:key="pref_about_inyong"/>
+    <editor.rizal.via.color.warnasmaliconverter.PreferenceMasukanWarnaSmali
+        android:layout="@layout/mtrl_pref_item"
+        android:title="Enter Smali Color Value"
+        android:key="pref_masukkan_warna_smali"/>
+    <editor.rizal.via.color.warnasmaliconverter.PreferenceHasilWarnaRgbArgb
+        android:layout="@layout/mtrl_pref_item"
+        android:title="Result String Value"
+        android:key="pref_hasil_warna_rgb_argb"/>
+</PreferenceScreen>

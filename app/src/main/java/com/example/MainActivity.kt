@@ -1,6 +1,8 @@
 package com.example
 
+import android.app.Activity
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -33,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -49,14 +52,18 @@ import com.example.ui.ApkEditorViewModel
 import com.example.ui.components.AiAutoFixDialog
 import com.example.ui.components.AiFeaturePlanDialog
 import com.example.ui.components.AiToolAssistantDialog
+import com.example.ui.screens.AboutModScreen
 import com.example.ui.screens.ApkWorkspaceScreen
 import com.example.ui.screens.ArscEditorScreen
 import com.example.ui.screens.AxmlViewerScreen
+import com.example.ui.screens.ChangelogsScreen
 import com.example.ui.screens.ColorConverterScreen
 import com.example.ui.screens.DexToolsScreen
+import com.example.ui.screens.HelpScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.InstalledAppsScreen
 import com.example.ui.screens.PatchTemplatesScreen
+import com.example.ui.screens.PermissionsInfoScreen
 import com.example.ui.screens.ProjectsScreen
 import com.example.ui.screens.Routes
 import com.example.ui.screens.SettingsScreen
@@ -95,12 +102,14 @@ fun ApkEditorApp(viewModel: ApkEditorViewModel = viewModel()) {
     val lastBuildFailure by viewModel.lastBuildFailure.collectAsStateWithLifecycle()
     val aiAutoFixState by viewModel.aiAutoFixState.collectAsStateWithLifecycle()
     val geminiTestStatus by viewModel.geminiTestStatus.collectAsStateWithLifecycle()
+    val aiSyncStatus by viewModel.aiSyncStatus.collectAsStateWithLifecycle()
     val aiFeaturePlanState by viewModel.aiFeaturePlanState.collectAsStateWithLifecycle()
     val aiToolAssistState by viewModel.aiToolAssistState.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Routes.HOME
+    val context = LocalContext.current
 
     val apkPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -208,6 +217,21 @@ fun ApkEditorApp(viewModel: ApkEditorViewModel = viewModel()) {
                                             navController.navigate(Routes.WORKSPACE)
                                         }
                                     },
+                                    onRunGlobalAiCommand = { prompt ->
+                                        if (workspace.activeProject != null) {
+                                            viewModel.requestApkFeaturePlan(prompt)
+                                            navController.navigate(Routes.WORKSPACE)
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "Buka proyek APK terlebih dahulu agar AI dapat menjalankan: $prompt",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            apkPickerLauncher.launch(arrayOf("*/*"))
+                                        }
+                                    },
+                                    onDismissHomeDialogForever = { viewModel.setShowHomeDialog(false) },
+                                    onExitApp = { (context as? Activity)?.finish() },
                                     onNavigate = { route ->
                                         if (route == Routes.PROJECTS || route == Routes.SETTINGS) {
                                             navController.navigate(route) {
@@ -433,19 +457,73 @@ fun ApkEditorApp(viewModel: ApkEditorViewModel = viewModel()) {
                                     settings = settings,
                                     cacheSizeText = cacheSize,
                                     geminiTestStatus = geminiTestStatus,
+                                    aiSyncStatus = aiSyncStatus,
                                     onSetThemeMode = viewModel::setThemeMode,
-                                    onSetFontSize = viewModel::setEditorFontSize,
-                                    onSetLineWrap = viewModel::setLineWrap,
-                                    onSetBigFileKb = viewModel::setBigFileThresholdKb,
-                                    onSetShowSmali = viewModel::setShowSmaliTools,
+                                    onSetHomeStyleDisplay = viewModel::setHomeStyleDisplay,
+                                    onSetLauncherIconLabel = viewModel::setLauncherIconLabel,
+                                    onSetPreferredLanguage = viewModel::setPreferredLanguage,
+                                    onSetAppDisplay = viewModel::setAppDisplay,
+                                    onSetListAnimation = viewModel::setListAnimation,
+                                    onSetCustomHomeText = viewModel::setCustomHomeText,
+                                    onSetAppListOrder = viewModel::setAppListOrder,
+                                    onSetChangeWholeToast = viewModel::setChangeWholeToast,
+                                    onSetShowEntireToast = viewModel::setShowEntireToast,
+                                    onSetShowHomeDialog = viewModel::setShowHomeDialog,
+                                    onSetShowUpdateDialog = viewModel::setShowUpdateDialog,
+                                    onSetVibrationEnabled = viewModel::setVibrationEnabled,
+                                    onSetAiEnabled = viewModel::setAiEnabled,
+                                    onSetAiDefaultMode = viewModel::setAiDefaultMode,
+                                    onSetAiResponseLanguage = viewModel::setAiResponseLanguage,
+                                    onSetAiConfirmBeforeWrite = viewModel::setAiConfirmBeforeWrite,
+                                    onSetUndoMaxSteps = viewModel::setUndoMaxSteps,
+                                    onSetUndoMaxSizeMb = viewModel::setUndoMaxSizeMb,
+                                    onSaveSlotConfig = viewModel::saveAiSlotConfig,
+                                    onSaveSlotApiKey = viewModel::saveAiSlotApiKey,
+                                    onTestSlotConnection = viewModel::testAiSlotConnection,
+                                    onSyncSlotModels = viewModel::syncAiSlotModels,
+                                    onSetFeatureModel = viewModel::setAiFeatureModel,
+                                    onImportAiConfigJson = viewModel::importAiConfigJson,
+                                    onSetExtractOnlySplits = viewModel::setExtractOnlySplits,
+                                    onSetDexEncFlag = viewModel::setDexEncFlag,
+                                    onToggleDexSkipSmali = viewModel::toggleDexSkipSmali,
+                                    onSetDecodingMode = viewModel::setDecodingMode,
+                                    onSetSmaliApiLevel = viewModel::setSmaliApiLevel,
+                                    onSetDecodingDirectory = viewModel::setDecodingDirectory,
+                                    onSetSignatureVersion = viewModel::setSignatureVersion,
+                                    onSetSignApkWith = viewModel::setSignApkWith,
+                                    onSetOutputApkName = viewModel::setOutputApkName,
                                     onSetCompressLibs = viewModel::setCompressNativeLibs,
                                     onSetAutoSign = viewModel::setAutoSignOnBuild,
+                                    onSetRebuildConfirmation = viewModel::setRebuildConfirmation,
+                                    onSetExternalEditor = viewModel::setExternalEditor,
+                                    onSetFileRenameEnabled = viewModel::setFileRenameEnabled,
+                                    onSetFontSize = viewModel::setEditorFontSize,
+                                    onSetLineWrap = viewModel::setLineWrap,
+                                    onSetShowLineNumbers = viewModel::setShowLineNumbers,
+                                    onSetBigFileKb = viewModel::setBigFileThresholdKb,
+                                    onSetShowSmali = viewModel::setShowSmaliTools,
+                                    onSetConversionFlag = viewModel::setConversionFlag,
                                     onToggleToolHidden = viewModel::toggleToolHidden,
                                     onCleanCache = viewModel::cleanWorkspaceCache,
-                                    onSetGeminiApiKey = viewModel::setGeminiApiKey,
-                                    onSetGeminiModel = viewModel::setGeminiModel,
-                                    onTestGeminiConnection = viewModel::testGeminiConnection
+                                    onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
+                                    onOpenAbout = { navController.navigate(Routes.ABOUT_MOD) }
                                 )
+                            }
+
+                            composable(Routes.HELP) {
+                                HelpScreen(onBack = { navController.popBackStack() })
+                            }
+
+                            composable(Routes.CHANGELOGS) {
+                                ChangelogsScreen(onBack = { navController.popBackStack() })
+                            }
+
+                            composable(Routes.ABOUT_MOD) {
+                                AboutModScreen(onBack = { navController.popBackStack() })
+                            }
+
+                            composable(Routes.PERMISSIONS) {
+                                PermissionsInfoScreen(onBack = { navController.popBackStack() })
                             }
                         }
                     }

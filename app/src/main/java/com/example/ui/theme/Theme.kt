@@ -1,6 +1,6 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import android.app.Activity
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -8,114 +8,174 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.example.R
 
 val SpaceGroteskFamily = FontFamily(Font(R.font.space_grotesk, FontWeight.Normal))
 val PlusJakartaSansFamily = FontFamily(Font(R.font.plus_jakarta_sans, FontWeight.Normal))
 val JetBrainsMonoFamily = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF2DD4BF),
-    onPrimary = Color(0xFF003731),
-    primaryContainer = Color(0xFF0B4F48),
-    onPrimaryContainer = Color(0xFFA7F3D0),
-    secondary = Color(0xFF818CF8),
-    onSecondary = Color(0xFF1E1B4B),
-    secondaryContainer = Color(0xFF312E81),
-    onSecondaryContainer = Color(0xFFE0E7FF),
-    tertiary = Color(0xFFF59E0B),
-    onTertiary = Color(0xFF451A03),
-    tertiaryContainer = Color(0xFF78350F),
-    onTertiaryContainer = Color(0xFFFEF3C7),
-    background = Color(0xFF0B0F14),
-    onBackground = Color(0xFFE6EDF3),
-    surface = Color(0xFF11161D),
-    onSurface = Color(0xFFE6EDF3),
-    surfaceVariant = Color(0xFF1C232D),
-    onSurfaceVariant = Color(0xFF9FB0C2),
-    outline = Color(0xFF2F3A49),
-    outlineVariant = Color(0xFF222A35),
-    error = Color(0xFFF87171),
-    onError = Color(0xFF450A0A),
-    errorContainer = Color(0xFF7F1D1D),
-    onErrorContainer = Color(0xFFFEE2E2)
-)
+// Faithful APK Editor Master palette tokens from specification section 2
+object OriginalPalette {
+    val ColorPrimary = Color(0xFF008577)
+    val ColorPrimaryDark = Color(0xFF00574B)
+    val ColorAccent = Color(0xFFD81B60)
+    val UiAccent = Color(0xFF0077FF)
+
+    val LightActionBar = Color(0xFFFFFFFF)
+    val DarkActionBar = Color(0xFF202124)
+    val BlackActionBar = Color(0xFF000000)
+
+    val LightStatusBar = Color(0xFF000000)
+    val DarkStatusBar = Color(0xFF202124)
+    val BlackStatusBar = Color(0xFF000000)
+
+    val LightCard = Color(0xFFFFFFFF)
+    val DarkCard = Color(0xFF424242)
+    val BlackCard = Color(0xFF121212)
+
+    val LightBlue = Color(0xFF5997C4)
+    val SkyBlue = Color(0xFF1CA1D4)
+    val DeepBlue = Color(0xFF28649C)
+    val LittleBlue = Color(0xFFE9F2FC)
+    val Green = Color(0xFF4CB648)
+    val Red = Color(0xFFEE0000)
+    val LightBlack = Color(0xFF303030)
+    val Grey = Color(0xFFB4CAE9)
+}
 
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF0F766E),
+    primary = OriginalPalette.ColorPrimary,
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFCCFBF1),
-    onPrimaryContainer = Color(0xFF042F2E),
-    secondary = Color(0xFF4F46E5),
+    primaryContainer = OriginalPalette.LittleBlue,
+    onPrimaryContainer = OriginalPalette.ColorPrimaryDark,
+    secondary = OriginalPalette.UiAccent,
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE0E7FF),
-    onSecondaryContainer = Color(0xFF1E1B4B),
-    tertiary = Color(0xFFD97706),
+    secondaryContainer = Color(0xFFDCEBFF),
+    onSecondaryContainer = OriginalPalette.DeepBlue,
+    tertiary = OriginalPalette.ColorAccent,
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFEF3C7),
-    onTertiaryContainer = Color(0xFF451A03),
-    background = Color(0xFFF4F7FA),
-    onBackground = Color(0xFF0F172A),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFE9EFF6),
-    onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0xFFCBD5E1),
-    outlineVariant = Color(0xFFE2E8F0),
-    error = Color(0xFFDC2626),
+    tertiaryContainer = Color(0xFFFFDCE8),
+    onTertiaryContainer = Color(0xFF5C0025),
+    background = Color(0xFFF2F4F7),
+    onBackground = Color(0xFF1A1C1E),
+    surface = OriginalPalette.LightActionBar,
+    onSurface = Color(0xFF1A1C1E),
+    surfaceVariant = OriginalPalette.LightCard,
+    onSurfaceVariant = Color(0xFF5F6368),
+    outline = Color(0xFFD6DBE0),
+    outlineVariant = Color(0xFFE6EAF0),
+    error = OriginalPalette.Red,
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFEE2E2),
-    onErrorContainer = Color(0xFF7F1D1D)
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF690005)
+)
+
+private val DarkColorScheme = darkColorScheme(
+    primary = OriginalPalette.UiAccent,
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF173A66),
+    onPrimaryContainer = OriginalPalette.LittleBlue,
+    secondary = OriginalPalette.ColorPrimary,
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFF004D45),
+    onSecondaryContainer = Color(0xFFC2F0E9),
+    tertiary = OriginalPalette.ColorAccent,
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFF5B122E),
+    onTertiaryContainer = Color(0xFFFFD9E5),
+    background = OriginalPalette.LightBlack,
+    onBackground = Color(0xFFECEFF1),
+    surface = OriginalPalette.DarkActionBar,
+    onSurface = Color(0xFFECEFF1),
+    surfaceVariant = OriginalPalette.DarkCard,
+    onSurfaceVariant = Color(0xFFBDC1C6),
+    outline = Color(0xFF55595E),
+    outlineVariant = Color(0xFF3C4043),
+    error = Color(0xFFFF5E5E),
+    onError = Color(0xFF450000),
+    errorContainer = Color(0xFF7F1D1D),
+    onErrorContainer = Color(0xFFFFDAD6)
+)
+
+private val BlackColorScheme = darkColorScheme(
+    primary = OriginalPalette.UiAccent,
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF0B2A52),
+    onPrimaryContainer = OriginalPalette.LittleBlue,
+    secondary = OriginalPalette.ColorPrimary,
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFF003B34),
+    onSecondaryContainer = Color(0xFFC2F0E9),
+    tertiary = OriginalPalette.ColorAccent,
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFF4C0823),
+    onTertiaryContainer = Color(0xFFFFD9E5),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFF5F5F5),
+    surface = OriginalPalette.BlackActionBar,
+    onSurface = Color(0xFFF5F5F5),
+    surfaceVariant = OriginalPalette.BlackCard,
+    onSurfaceVariant = Color(0xFFAAB2BA),
+    outline = Color(0xFF282C30),
+    outlineVariant = Color(0xFF1A1D20),
+    error = Color(0xFFFF5E5E),
+    onError = Color(0xFF450000),
+    errorContainer = Color(0xFF5C0A0A),
+    onErrorContainer = Color(0xFFFFDAD6)
 )
 
 object ToolPalette {
-    val TealCard = Color(0xFF0D9488)
-    val IndigoCard = Color(0xFF4F46E5)
+    val TealCard = OriginalPalette.ColorPrimary
+    val IndigoCard = OriginalPalette.DeepBlue
     val AmberCard = Color(0xFFD97706)
-    val RoseCard = Color(0xFFE11D48)
-    val SkyCard = Color(0xFF0284C7)
-    val EmeraldCard = Color(0xFF059669)
-    val VioletCard = Color(0xFF7C3AED)
-    val SlateCard = Color(0xFF334155)
+    val RoseCard = OriginalPalette.ColorAccent
+    val SkyCard = OriginalPalette.SkyBlue
+    val EmeraldCard = OriginalPalette.Green
+    val VioletCard = Color(0xFF6B46C1)
+    val SlateCard = OriginalPalette.LightBlack
     val OrangeCard = Color(0xFFEA580C)
-    val CyanCard = Color(0xFF0891B2)
+    val CyanCard = OriginalPalette.LightBlue
 }
 
 val AppTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = SpaceGroteskFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp
+        fontSize = 26.sp,
+        lineHeight = 32.sp
     ),
     headlineMedium = TextStyle(
         fontFamily = SpaceGroteskFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp
+        fontSize = 20.sp,
+        lineHeight = 26.sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = SpaceGroteskFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 19.sp,
-        lineHeight = 24.sp
-    ),
-    titleLarge = TextStyle(
         fontFamily = SpaceGroteskFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp
     ),
-    titleMedium = TextStyle(
+    titleLarge = TextStyle(
         fontFamily = SpaceGroteskFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
+        fontSize = 17.sp,
+        lineHeight = 22.sp
+    ),
+    titleMedium = TextStyle(
+        fontFamily = PlusJakartaSansFamily,
+        fontWeight = FontWeight.Bold,
         fontSize = 15.sp,
         lineHeight = 20.sp
     ),
@@ -128,14 +188,14 @@ val AppTypography = Typography(
     bodyLarge = TextStyle(
         fontFamily = PlusJakartaSansFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = PlusJakartaSansFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
-        lineHeight = 19.sp
+        lineHeight = 18.sp
     ),
     bodySmall = TextStyle(
         fontFamily = PlusJakartaSansFamily,
@@ -144,7 +204,7 @@ val AppTypography = Typography(
         lineHeight = 16.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = SpaceGroteskFamily,
+        fontFamily = PlusJakartaSansFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 18.sp
@@ -164,28 +224,53 @@ val AppTypography = Typography(
 )
 
 val AppShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(18.dp)
 )
 
-enum class ThemeMode {
-    SYSTEM, DARK, LIGHT
+enum class ThemeMode(val label: String) {
+    LIGHT("Light"),
+    DARK("Dark"),
+    BLACK("Black (AMOLED)")
 }
 
 @Composable
 fun ApkEditorTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    themeMode: ThemeMode = ThemeMode.DARK,
     content: @Composable () -> Unit
 ) {
-    val darkTheme = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
+    val colorScheme = when (themeMode) {
+        ThemeMode.LIGHT -> LightColorScheme
+        ThemeMode.DARK -> DarkColorScheme
+        ThemeMode.BLACK -> BlackColorScheme
     }
+
+    val statusBarColor = when (themeMode) {
+        ThemeMode.LIGHT -> OriginalPalette.LightStatusBar
+        ThemeMode.DARK -> OriginalPalette.DarkStatusBar
+        ThemeMode.BLACK -> OriginalPalette.BlackStatusBar
+    }
+
+    val navBarColor = statusBarColor
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            @Suppress("DEPRECATION")
+            window.statusBarColor = statusBarColor.toArgb()
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = navBarColor.toArgb()
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+        }
+    }
+
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+        colorScheme = colorScheme,
         typography = AppTypography,
         shapes = AppShapes,
         content = content

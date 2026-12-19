@@ -8,6 +8,7 @@ composeBom = "2024.09.00"
 navigationCompose = "2.8.9"
 datastorePreferences = "1.1.7"
 smali = "3.0.10"
+junit = "4.13.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -26,6 +27,7 @@ androidx-datastore-preferences = { group = "androidx.datastore", name = "datasto
 android-smali = { group = "com.android.tools.smali", name = "smali", version.ref = "smali" }
 android-smali-baksmali = { group = "com.android.tools.smali", name = "smali-baksmali", version.ref = "smali" }
 android-smali-dexlib2 = { group = "com.android.tools.smali", name = "smali-dexlib2", version.ref = "smali" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

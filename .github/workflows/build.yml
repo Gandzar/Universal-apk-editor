@@ -1,0 +1,50 @@
+name: Build APK (AI Hybrid)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check-ai-module:
+    name: Compile check modul AI (Java)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openjdk-17-jdk-headless android-sdk-platform-23 dalvik-exchange libsmali-java libandroid-json-org-java
+      - name: Compile ai-module
+        run: |
+          mkdir -p build/classes
+          javac --release 8 -Xlint:-options -cp /usr/lib/android-sdk/platforms/android-23/android.jar \
+            -d build/classes $(find ai-module/src -name '*.java')
+      - name: Uji logika modul AI (JVM)
+        run: LC_ALL=C.UTF-8 bash scripts/test.sh
+
+  build-apk:
+    name: Build + sign APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Android build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool aapt apksigner zipalign openjdk-17-jdk-headless libsmali-java
+          apktool --version
+      - name: Build
+        env:
+          # Opsional: isi secret ini di Settings > Secrets untuk tanda tangan rilis.
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: bash scripts/build.sh
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-ai-integrated
+          path: dist/app-release-ai-integrated.apk
+          if-no-files-found: error

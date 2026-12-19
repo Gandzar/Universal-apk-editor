@@ -8,13 +8,22 @@ import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AiOperatingMode
 import com.example.data.AppPreferencesRepository
+import com.example.data.AppSortOrder
+import com.example.data.DecodingModeSetting
 import com.example.data.EditorSettings
+import com.example.data.HomeStyleDisplay
 import com.example.data.PatchTemplate
+import com.example.data.SignatureVersionSetting
 import com.example.engine.AiArscPatch
 import com.example.engine.AiBuildFixProposal
+import com.example.engine.AiCore
 import com.example.engine.AiFeatureContext
 import com.example.engine.AiFeaturePlan
+import com.example.engine.AiFeatureSlot
+import com.example.engine.AiProviderCatalog
+import com.example.engine.AiSlotConfig
 import com.example.engine.AiToolRequestContext
 import com.example.engine.AiToolTarget
 import com.example.engine.AiWorkspaceOpType
@@ -36,8 +45,10 @@ import com.example.engine.DexParseResult
 import com.example.engine.ElfEngine
 import com.example.engine.ElfParseResult
 import com.example.engine.ElfStringEntry
+import com.example.engine.FileMutation
 import com.example.engine.GeminiRestClient
 import com.example.engine.GeminiStudioEngine
+import com.example.engine.ProjectJournalFactory
 import com.example.engine.SmaliFolderSummary
 import com.example.engine.SmaliJavaEngine
 import com.example.engine.SplitPartInfo
@@ -93,7 +104,9 @@ data class WorkspaceUiState(
     val openFileJavaPreview: String? = null,
     val isBusy: Boolean = false,
     val statusMessage: String? = null,
-    val lastBuiltApk: File? = null
+    val lastBuiltApk: File? = null,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false
 )
 
 data class ToolsUiState(
@@ -171,6 +184,9 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _geminiTestStatus = MutableStateFlow<Pair<Boolean, String>?>(null)
     val geminiTestStatus: StateFlow<Pair<Boolean, String>?> = _geminiTestStatus.asStateFlow()
+
+    private val _aiSyncStatus = MutableStateFlow<String?>(null)
+    val aiSyncStatus: StateFlow<String?> = _aiSyncStatus.asStateFlow()
 
     private val _aiFeaturePlanState = MutableStateFlow<AiFeaturePlanUiState>(AiFeaturePlanUiState.Idle)
     val aiFeaturePlanState: StateFlow<AiFeaturePlanUiState> = _aiFeaturePlanState.asStateFlow()
@@ -329,6 +345,12 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }
             val q = loaded.first
+            val journal = ProjectJournalFactory.forProject(
+                getApplication(),
+                project,
+                settings.value.undoMaxSteps,
+                settings.value.undoMaxSizeMb
+            )
             _workspace.update {
                 it.copy(
                     activeProject = project,
@@ -343,7 +365,9 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                     selectedDexForDecompile = loaded.third.first,
                     dexClasses = loaded.third.second,
                     isBusy = false,
-                    statusMessage = null
+                    statusMessage = null,
+                    canUndo = journal.canUndo(),
+                    canRedo = journal.canRedo()
                 )
             }
         }
@@ -413,33 +437,78 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    private fun journalFor(project: ApkProject) = ProjectJournalFactory.forProject(
+        getApplication(),
+        project,
+        settings.value.undoMaxSteps,
+        settings.value.undoMaxSizeMb
+    )
+
     fun saveWorkspaceTextFile(relPath: String, newContent: String) {
         val project = _workspace.value.activeProject ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            val file = File(File(project.rootDir, "files"), relPath)
-            file.writeText(newContent, StandardCharsets.UTF_8)
-            _workspace.update { it.copy(openFileContent = newContent, statusMessage = "Saved $relPath") }
+            val journal = journalFor(project)
+            val res = journal.recordAndApply(
+                actor = "MANUAL",
+                label = "Edit $relPath",
+                mutations = listOf(FileMutation.WriteBytes(relPath, newContent.toByteArray(StandardCharsets.UTF_8)))
+            )
+            res.onSuccess {
+                _workspace.update {
+                    it.copy(
+                        openFileContent = newContent,
+                        statusMessage = "Saved $relPath",
+                        canUndo = journal.canUndo(),
+                        canRedo = journal.canRedo()
+                    )
+                }
+            }.onFailure { err ->
+                _workspace.update { it.copy(statusMessage = "Save failed: ${err.message}") }
+            }
         }
     }
 
     fun replaceWorkspaceFileFromUri(relPath: String, uri: Uri) {
         val project = _workspace.value.activeProject ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            val target = File(File(project.rootDir, "files"), relPath)
-            getApplication<Application>().contentResolver.openInputStream(uri)?.use { ins ->
-                target.outputStream().use { outs -> ins.copyTo(outs) }
+            val bytes = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return@launch
+            val journal = journalFor(project)
+            val res = journal.recordAndApply(
+                actor = "MANUAL",
+                label = "Replace $relPath",
+                mutations = listOf(FileMutation.WriteBytes(relPath, bytes))
+            )
+            res.onSuccess {
+                loadProjectIntoWorkspace(project)
+                _workspace.update { it.copy(statusMessage = "Replaced $relPath") }
+            }.onFailure { err ->
+                _workspace.update { it.copy(statusMessage = "Replace failed: ${err.message}") }
             }
-            loadProjectIntoWorkspace(project)
-            _workspace.update { it.copy(statusMessage = "Replaced $relPath") }
         }
     }
 
     fun deleteWorkspaceEntry(relPath: String) {
         val project = _workspace.value.activeProject ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            File(File(project.rootDir, "files"), relPath).deleteRecursively()
-            navigateWorkspacePath(_workspace.value.currentPath)
-            _workspace.update { it.copy(statusMessage = "Deleted $relPath") }
+            val journal = journalFor(project)
+            val res = journal.recordAndApply(
+                actor = "MANUAL",
+                label = "Delete $relPath",
+                mutations = listOf(FileMutation.Delete(relPath))
+            )
+            res.onSuccess {
+                navigateWorkspacePath(_workspace.value.currentPath)
+                _workspace.update {
+                    it.copy(
+                        statusMessage = "Deleted $relPath",
+                        canUndo = journal.canUndo(),
+                        canRedo = journal.canRedo()
+                    )
+                }
+            }.onFailure { err ->
+                _workspace.update { it.copy(statusMessage = "Delete failed: ${err.message}") }
+            }
         }
     }
 
@@ -451,10 +520,68 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                 edits[entry.index] ?: entry.value
             }
             val newBytes = ArscEngine.rebuildWithEditedStrings(arsc.rawBytes, updatedList)
-            val arscFile = File(File(project.rootDir, "files"), "resources.arsc")
-            arscFile.writeBytes(newBytes)
-            val reparsed = ArscEngine.parse(newBytes)
-            _workspace.update { it.copy(arscResult = reparsed, statusMessage = "Updated ${edits.size} resource string(s)") }
+            val journal = journalFor(project)
+            val res = journal.recordAndApply(
+                actor = "MANUAL",
+                label = "Edit resources.arsc (${edits.size} strings)",
+                mutations = listOf(FileMutation.WriteBytes("resources.arsc", newBytes))
+            )
+            res.onSuccess {
+                val reparsed = ArscEngine.parse(newBytes)
+                _workspace.update {
+                    it.copy(
+                        arscResult = reparsed,
+                        statusMessage = "Updated ${edits.size} resource string(s)",
+                        canUndo = journal.canUndo(),
+                        canRedo = journal.canRedo()
+                    )
+                }
+            }.onFailure { err ->
+                _workspace.update { it.copy(statusMessage = "ARSC save failed: ${err.message}") }
+            }
+        }
+    }
+
+    fun undoWorkspaceProject() {
+        val project = _workspace.value.activeProject ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val journal = journalFor(project)
+            val res = journal.undo()
+            res.onSuccess { entry ->
+                loadProjectIntoWorkspace(project)
+                _workspace.update { it.copy(statusMessage = "Undo: ${entry.label}") }
+            }.onFailure { err ->
+                _workspace.update { it.copy(statusMessage = err.message ?: "Nothing to undo.") }
+            }
+        }
+    }
+
+    fun redoWorkspaceProject() {
+        val project = _workspace.value.activeProject ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val journal = journalFor(project)
+            val res = journal.redo()
+            res.onSuccess { entry ->
+                loadProjectIntoWorkspace(project)
+                _workspace.update { it.copy(statusMessage = "Redo: ${entry.label}") }
+            }.onFailure { err ->
+                _workspace.update { it.copy(statusMessage = err.message ?: "Nothing to redo.") }
+            }
+        }
+    }
+
+    fun createWorkspaceCheckpoint(label: String) {
+        val project = _workspace.value.activeProject ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val journal = journalFor(project)
+            val entry = journal.recordCheckpoint("MANUAL", label.ifBlank { "Manual Checkpoint" })
+            _workspace.update {
+                it.copy(
+                    statusMessage = "Checkpoint saved: ${entry.label}",
+                    canUndo = journal.canUndo(),
+                    canRedo = journal.canRedo()
+                )
+            }
         }
     }
 
@@ -1129,12 +1256,44 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
     // ---- Settings Updates ----
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefsRepo.setThemeMode(mode) }
+    fun setHomeStyleDisplay(style: HomeStyleDisplay) = viewModelScope.launch { prefsRepo.setHomeStyleDisplay(style) }
+    fun setLauncherIconLabel(label: String) = viewModelScope.launch { prefsRepo.setLauncherIconLabel(label) }
+    fun setPreferredLanguage(lang: String) = viewModelScope.launch { prefsRepo.setPreferredLanguage(lang) }
+    fun setAppDisplay(display: String) = viewModelScope.launch { prefsRepo.setAppDisplay(display) }
+    fun setListAnimation(enabled: Boolean) = viewModelScope.launch { prefsRepo.setListAnimation(enabled) }
+    fun setCustomHomeText(text: String) = viewModelScope.launch { prefsRepo.setCustomHomeText(text) }
+    fun setAppListOrder(order: AppSortOrder) = viewModelScope.launch { prefsRepo.setAppListOrder(order) }
+    fun setChangeWholeToast(toast: String) = viewModelScope.launch { prefsRepo.setChangeWholeToast(toast) }
+    fun setShowEntireToast(show: Boolean) = viewModelScope.launch { prefsRepo.setShowEntireToast(show) }
+    fun setShowHomeDialog(show: Boolean) = viewModelScope.launch { prefsRepo.setShowHomeDialog(show) }
+    fun setShowUpdateDialog(show: Boolean) = viewModelScope.launch { prefsRepo.setShowUpdateDialog(show) }
+    fun setVibrationEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setVibrationEnabled(enabled) }
+    fun setAiEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setAiEnabled(enabled) }
+    fun setAiDefaultMode(mode: AiOperatingMode) = viewModelScope.launch { prefsRepo.setAiDefaultMode(mode) }
+    fun setAiResponseLanguage(lang: String) = viewModelScope.launch { prefsRepo.setAiResponseLanguage(lang) }
+    fun setAiConfirmBeforeWrite(confirm: Boolean) = viewModelScope.launch { prefsRepo.setAiConfirmBeforeWrite(confirm) }
+    fun setUndoMaxSteps(steps: Int) = viewModelScope.launch { prefsRepo.setUndoMaxSteps(steps) }
+    fun setUndoMaxSizeMb(mb: Int) = viewModelScope.launch { prefsRepo.setUndoMaxSizeMb(mb) }
+    fun setExtractOnlySplits(onlySplits: Boolean) = viewModelScope.launch { prefsRepo.setExtractOnlySplits(onlySplits) }
+    fun setDexEncFlag(flag: String, enabled: Boolean) = viewModelScope.launch { prefsRepo.setDexEncFlag(flag, enabled) }
+    fun toggleDexSkipSmali(ver: String) = viewModelScope.launch { prefsRepo.toggleDexSkipSmali(ver) }
+    fun setDecodingMode(mode: DecodingModeSetting) = viewModelScope.launch { prefsRepo.setDecodingMode(mode) }
+    fun setSmaliApiLevel(level: Int) = viewModelScope.launch { prefsRepo.setSmaliApiLevel(level) }
+    fun setDecodingDirectory(dir: String) = viewModelScope.launch { prefsRepo.setDecodingDirectory(dir) }
+    fun setSignatureVersion(ver: SignatureVersionSetting) = viewModelScope.launch { prefsRepo.setSignatureVersion(ver) }
+    fun setSignApkWith(label: String) = viewModelScope.launch { prefsRepo.setSignApkWith(label) }
+    fun setOutputApkName(name: String) = viewModelScope.launch { prefsRepo.setOutputApkName(name) }
+    fun setRebuildConfirmation(enabled: Boolean) = viewModelScope.launch { prefsRepo.setRebuildConfirmation(enabled) }
+    fun setExternalEditor(enabled: Boolean) = viewModelScope.launch { prefsRepo.setExternalEditor(enabled) }
+    fun setFileRenameEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setFileRenameEnabled(enabled) }
     fun setEditorFontSize(sizeSp: Int) = viewModelScope.launch { prefsRepo.setEditorFontSize(sizeSp) }
     fun setLineWrap(enabled: Boolean) = viewModelScope.launch { prefsRepo.setLineWrap(enabled) }
+    fun setShowLineNumbers(enabled: Boolean) = viewModelScope.launch { prefsRepo.setShowLineNumbers(enabled) }
     fun setBigFileThresholdKb(kb: Int) = viewModelScope.launch { prefsRepo.setBigFileThresholdKb(kb) }
     fun setShowSmaliTools(show: Boolean) = viewModelScope.launch { prefsRepo.setShowSmaliTools(show) }
     fun setCompressNativeLibs(c: Boolean) = viewModelScope.launch { prefsRepo.setCompressNativeLibs(c) }
     fun setAutoSignOnBuild(a: Boolean) = viewModelScope.launch { prefsRepo.setAutoSign(a) }
+    fun setConversionFlag(flag: String, enabled: Boolean) = viewModelScope.launch { prefsRepo.setConversionFlag(flag, enabled) }
     fun toggleToolHidden(id: String) = viewModelScope.launch { prefsRepo.toggleToolHidden(id) }
 
     fun saveTemplate(template: PatchTemplate) {
@@ -1152,9 +1311,78 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun setGeminiApiKey(apiKey: String) {
+    fun saveAiSlotConfig(isBackup: Boolean, config: AiSlotConfig) {
         _geminiTestStatus.value = null
-        viewModelScope.launch { prefsRepo.setGeminiApiKey(apiKey) }
+        viewModelScope.launch {
+            if (isBackup) prefsRepo.setAiBackupConfig(config)
+            else prefsRepo.setAiPrimaryConfig(config)
+        }
+    }
+
+    fun saveAiSlotApiKey(isBackup: Boolean, plainKey: String) {
+        _geminiTestStatus.value = null
+        viewModelScope.launch {
+            runCatching {
+                if (isBackup) prefsRepo.setAiBackupApiKey(plainKey)
+                else prefsRepo.setAiPrimaryApiKey(plainKey)
+            }.onFailure { err ->
+                _geminiTestStatus.value = false to "Gagal mengenkripsi API key: ${err.message}"
+            }
+        }
+    }
+
+    fun testAiSlotConnection(isBackup: Boolean) {
+        val cfg = settings.value
+        val slot = if (isBackup) cfg.aiBackupConfig else cfg.aiPrimaryConfig
+        val key = if (isBackup) cfg.aiBackupApiKey else cfg.aiPrimaryApiKey
+        viewModelScope.launch {
+            _geminiTestStatus.value = true to "Menguji koneksi ke ${AiProviderCatalog.byId(slot.providerId).displayName} (${slot.modelId})..."
+            val res = withContext(Dispatchers.IO) { AiCore.testConnection(slot, key) }
+            _geminiTestStatus.value = res.fold(
+                onSuccess = { msg -> true to msg },
+                onFailure = { err -> false to (err.message ?: "Koneksi gagal") }
+            )
+        }
+    }
+
+    fun syncAiSlotModels(isBackup: Boolean) {
+        val cfg = settings.value
+        val slot = if (isBackup) cfg.aiBackupConfig else cfg.aiPrimaryConfig
+        val key = if (isBackup) cfg.aiBackupApiKey else cfg.aiPrimaryApiKey
+        viewModelScope.launch {
+            _aiSyncStatus.value = "Menyinkronkan daftar model dari /models..."
+            val res = withContext(Dispatchers.IO) { AiCore.syncModels(slot, key) }
+            res.onSuccess { models ->
+                if (isBackup) prefsRepo.setAiBackupModelsCache(models)
+                else prefsRepo.setAiPrimaryModelsCache(models)
+                _aiSyncStatus.value = "Sinkronisasi berhasil: ${models.size} model disimpan."
+            }.onFailure { err ->
+                _aiSyncStatus.value = "Gagal sinkronisasi: ${err.message}"
+            }
+        }
+    }
+
+    fun setAiFeatureModel(slot: AiFeatureSlot, modelId: String) {
+        viewModelScope.launch { prefsRepo.setAiFeatureModel(slot, modelId) }
+    }
+
+    fun importAiConfigJson(raw: String) {
+        viewModelScope.launch {
+            runCatching {
+                val (primary, backup, featureModels) = AiProviderCatalog.importConfigWithoutKeys(raw)
+                prefsRepo.setAiPrimaryConfig(primary)
+                prefsRepo.setAiBackupConfig(backup)
+                prefsRepo.setAiFeatureModelsMap(featureModels)
+            }.onSuccess {
+                _aiSyncStatus.value = "Konfigurasi AI diimpor (API Key tetap terpisah)."
+            }.onFailure { err ->
+                _aiSyncStatus.value = "Gagal impor konfigurasi: ${err.message}"
+            }
+        }
+    }
+
+    fun setGeminiApiKey(apiKey: String) {
+        saveAiSlotApiKey(isBackup = false, plainKey = apiKey)
     }
 
     fun setGeminiModel(model: String) {
@@ -1163,17 +1391,7 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun testGeminiConnection() {
-        val cfg = settings.value
-        viewModelScope.launch {
-            _geminiTestStatus.value = true to "Testing connection to ${cfg.geminiModel}..."
-            val res = withContext(Dispatchers.IO) {
-                GeminiRestClient.testConnection(cfg.geminiApiKey, cfg.geminiModel)
-            }
-            _geminiTestStatus.value = res.fold(
-                onSuccess = { msg -> true to msg },
-                onFailure = { err -> false to (err.message ?: "Connection failed") }
-            )
-        }
+        testAiSlotConnection(isBackup = false)
     }
 
     fun dismissBuildFailure() {
@@ -1215,28 +1433,25 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                 runCatching {
                     val activeProject = _workspace.value.activeProject
                     val filesRoot = activeProject?.let { File(it.rootDir, "files") }
+                    val fileMutations = mutableListOf<FileMutation>()
                     for (action in proposal.actions) {
                         when (action.type) {
                             AutoFixActionType.CLEAN_META_INF -> {
-                                filesRoot?.let { root ->
-                                    File(root, "META-INF").deleteRecursively()
-                                }
+                                if (filesRoot != null) fileMutations.add(FileMutation.Delete("META-INF"))
                             }
                             AutoFixActionType.DELETE_FILE -> {
                                 if (filesRoot != null && action.targetPath.isNotBlank()) {
-                                    val target = File(filesRoot, action.targetPath)
-                                    if (target.canonicalPath.startsWith(filesRoot.canonicalPath)) {
-                                        target.deleteRecursively()
-                                    }
+                                    fileMutations.add(FileMutation.Delete(action.targetPath))
                                 }
                             }
                             AutoFixActionType.REWRITE_FILE -> {
                                 if (filesRoot != null && action.targetPath.isNotBlank()) {
-                                    val target = File(filesRoot, action.targetPath)
-                                    if (target.canonicalPath.startsWith(filesRoot.canonicalPath)) {
-                                        target.parentFile?.mkdirs()
-                                        target.writeText(action.newContent, StandardCharsets.UTF_8)
-                                    }
+                                    fileMutations.add(
+                                        FileMutation.WriteBytes(
+                                            action.targetPath,
+                                            action.newContent.toByteArray(StandardCharsets.UTF_8)
+                                        )
+                                    )
                                 }
                             }
                             AutoFixActionType.SET_AUTO_SIGN -> {
@@ -1253,6 +1468,13 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                             }
                             AutoFixActionType.RETRY_ONLY -> Unit
                         }
+                    }
+                    if (activeProject != null && fileMutations.isNotEmpty()) {
+                        journalFor(activeProject).recordAndApply(
+                            actor = "AI",
+                            label = "Auto-Fix: ${proposal.fixSummary.take(48)}",
+                            mutations = fileMutations
+                        ).getOrThrow()
                     }
                 }
             }
@@ -1337,6 +1559,7 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                     val filesRoot = File(project.rootDir, "files")
                     val rootCanonical = filesRoot.canonicalPath
                     var changedFiles = 0
+                    val fileMutations = mutableListOf<FileMutation>()
 
                     for (op in plan.operations) {
                         when (op.type) {
@@ -1353,8 +1576,7 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                                                 b.size >= 2 && b[0] == 0x03.toByte() && b[1] == 0x00.toByte()
                                             }.getOrDefault(true))
                                     if (!isBinaryProtected && target.canonicalPath.startsWith(rootCanonical)) {
-                                        target.parentFile?.mkdirs()
-                                        target.writeText(op.content, StandardCharsets.UTF_8)
+                                        fileMutations.add(FileMutation.WriteBytes(cleanRel, op.content.toByteArray(StandardCharsets.UTF_8)))
                                         changedFiles++
                                     }
                                 }
@@ -1370,7 +1592,7 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                                         patchMap[entry.index] ?: entry.value
                                     }
                                     val newBytes = ArscEngine.rebuildWithEditedStrings(currentArsc.rawBytes, updatedList)
-                                    arscFile.writeBytes(newBytes)
+                                    fileMutations.add(FileMutation.WriteBytes("resources.arsc", newBytes))
                                     changedFiles++
                                 }
                             }
@@ -1391,8 +1613,7 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                                         !cleanRel.endsWith(".dex", true) &&
                                         !cleanRel.equals("AndroidManifest.xml", true)
                                     ) {
-                                        target.parentFile?.mkdirs()
-                                        target.writeText(op.content, StandardCharsets.UTF_8)
+                                        fileMutations.add(FileMutation.WriteBytes(cleanRel, op.content.toByteArray(StandardCharsets.UTF_8)))
                                     }
                                 }
                                 changedFiles++
@@ -1402,7 +1623,7 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                                 if (cleanRel.isNotBlank()) {
                                     val target = File(filesRoot, cleanRel)
                                     if (target.canonicalPath.startsWith(rootCanonical) && target.exists()) {
-                                        target.deleteRecursively()
+                                        fileMutations.add(FileMutation.Delete(cleanRel))
                                         changedFiles++
                                     }
                                 }
@@ -1413,6 +1634,13 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                                 changedFiles++
                             }
                         }
+                    }
+                    if (fileMutations.isNotEmpty()) {
+                        journalFor(project).recordAndApply(
+                            actor = "AI",
+                            label = "AI Plan: ${plan.summary.take(48)}",
+                            mutations = fileMutations
+                        ).getOrThrow()
                     }
                     changedFiles
                 }

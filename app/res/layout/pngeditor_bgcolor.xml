@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <View
+        android:id="@+id/white_view"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_centerVertical="true"/>
+    <android.support.v7.widget.AppCompatButton
+        android:id="@+id/btn_close"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Close"
+        android:layout_centerVertical="true"
+        style="@style/MD.Button.Google"/>
+    <View
+        android:id="@+id/black_view"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_centerVertical="true"/>
+    <SeekBar
+        android:theme="@style/MD.SeekBarAlpha"
+        android:id="@+id/seekbar_bgcolor"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxHeight="2dp"
+        android:max="255"
+        android:minHeight="2dp"
+        android:layout_centerVertical="true"/>
+</RelativeLayout>
