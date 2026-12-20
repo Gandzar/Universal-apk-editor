@@ -70,6 +70,12 @@ fun InstalledAppsScreen(
     isLoading: Boolean,
     onLoadApps: () -> Unit,
     onOpenApkFile: (File, String) -> Unit,
+    onOpenSimpleEdit: (File, String) -> Unit = { f, t -> onOpenApkFile(f, t) },
+    onOpenCommonEdit: (File, String) -> Unit = { f, t -> onOpenApkFile(f, t) },
+    onOpenResEncryption: (File, String) -> Unit = { f, t -> onOpenApkFile(f, t) },
+    onOpenObfuscateString: (File, String) -> Unit = { f, t -> onOpenApkFile(f, t) },
+    onOpenGetSignature: (File) -> Unit = {},
+    onOpenXmlEdit: (File, String) -> Unit = { f, t -> onOpenApkFile(f, t) },
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -214,18 +220,17 @@ fun InstalledAppsScreen(
                                     val targetFile = File(app.apkPath)
                                     selectedApp = null
                                     when (modeTitle) {
-                                        "Full Edit Mode", "XML File Edit" -> onOpenApkFile(targetFile, app.appName)
-                                        "Simple Edit" -> onOpenApkFile(targetFile, "${app.appName} (Simple Edit)")
-                                        "Common Edit" -> onOpenApkFile(targetFile, "${app.appName} (Common Edit)")
-                                        "RES Encryption", "Obfuscate String" -> onOpenApkFile(targetFile, "${app.appName} (Encryption)")
-                                        "Get Signature" -> {
-                                            // Handled or routed to SignVerify
-                                            onOpenApkFile(targetFile, app.appName)
-                                        }
+                                        "Full Edit Mode" -> onOpenApkFile(targetFile, app.appName)
+                                        "Simple Edit" -> onOpenSimpleEdit(targetFile, app.appName)
+                                        "Common Edit" -> onOpenCommonEdit(targetFile, app.appName)
+                                        "RES Encryption" -> onOpenResEncryption(targetFile, app.appName)
+                                        "Obfuscate String" -> onOpenObfuscateString(targetFile, app.appName)
+                                        "Get Signature" -> onOpenGetSignature(targetFile)
+                                        "XML File Edit" -> onOpenXmlEdit(targetFile, app.appName)
                                         else -> onOpenApkFile(targetFile, app.appName)
                                     }
                                 }
-                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                                .padding(vertical = 12.dp, horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {

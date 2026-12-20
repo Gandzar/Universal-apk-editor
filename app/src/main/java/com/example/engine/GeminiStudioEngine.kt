@@ -260,6 +260,180 @@ object GeminiStudioEngine {
         parseFeaturePlanJson(rawJson, context.arscSample)
     }
 
+    fun generateFeaturePlanWithAiCore(
+        primary: AiSlotConfig,
+        primaryKey: String,
+        backup: AiSlotConfig,
+        backupKey: String,
+        featureModelOverride: String,
+        userCommand: String,
+        context: AiFeatureContext
+    ): Result<AiFeaturePlan> = runCatching {
+        val cmd = userCommand.trim()
+        require(cmd.isNotEmpty()) { "Masukkan perintah atau fitur yang ingin dibuat." }
+
+        val systemPrompt = """
+            You are an AI Studio Build Agent inside APK Editor Master.
+            Return ONLY a valid JSON object (no surrounding markdown prose) with fields:
+            {
+              "summary": "ringkasan 1-2 kalimat",
+              "explanation": "penjelasan teknis",
+              "buildAfterApply": false,
+              "operations": [
+                {
+                  "type": "UPSERT_FILE|PATCH_ARSC_STRINGS|ADD_PATCH_TEMPLATE|DELETE_FILE|SET_BUILD_OPTIONS",
+                  "targetPath": "smali/... or assets/...",
+                  "content": "...",
+                  "templateTitle": "...",
+                  "templateCategory": "...",
+                  "autoSign": true,
+                  "compressNativeLibs": false,
+                  "arscPatches": [{"index": 0, "newValue": "..."}],
+                  "description": "..."
+                }
+              ]
+            }
+            RULES: Binary AndroidManifest.xml / resources.arsc / .dex / .so CANNOT be overwritten via UPSERT_FILE. Use PATCH_ARSC_STRINGS for ARSC string pool edits, and smali/*.smali for Smali classes compiled into classes.dex. Respond in Indonesian if prompted in Indonesian.
+        """.trimIndent()
+
+        val userPrompt = buildString {
+            appendLine("USER COMMAND: $cmd")
+            appendLine("APK Project: ${context.projectName} | Package: ${context.packageName} | Version: ${context.versionName}")
+            appendLine("Build settings: autoSign=${context.autoSignEnabled}, compressNativeLibs=${context.compressNativeLibs}")
+            if (context.dexEntries.isNotEmpty()) appendLine("DEX files: ${context.dexEntries.joinToString(", ")}")
+            if (context.fileSample.isNotEmpty()) {
+                appendLine("Workspace files sample:")
+                appendLine(context.fileSample.take(50).joinToString("\n"))
+            }
+            if (context.manifestXml.isNotBlank()) {
+                appendLine("Decoded AndroidManifest.xml:")
+                appendLine(context.manifestXml.take(3000))
+            }
+            if (context.arscSample.isNotEmpty()) {
+                appendLine("resources.arsc Global String Pool sample (index: value):")
+                context.arscSample.take(80).forEach { entry ->
+                    if (entry.value.isNotBlank()) {
+                        appendLine("${entry.index}: ${entry.value.replace("\n", "\\n").take(140)}")
+                    }
+                }
+            }
+        }
+
+        val resp = AiCore.execute(
+            primary = primary,
+            primaryApiKey = primaryKey,
+            backup = backup,
+            backupApiKey = backupKey,
+            featureModelOverride = featureModelOverride,
+            request = AiRequest(
+                systemPrompt = systemPrompt,
+                userPrompt = userPrompt,
+                jsonMode = true,
+                maxTokensOverride = 4096,
+                featureSlot = AiFeatureSlot.PATCH
+            )
+        ).getOrThrow()
+
+        parseFeaturePlanJson(HybridPatchParser.parseJson(resp.text).toString(), context.arscSample)
+    }
+
+    fun runToolAssistantWithAiCore(
+        primary: AiSlotConfig,
+        primaryKey: String,
+        backup: AiSlotConfig,
+        backupKey: String,
+        featureModelOverride: String,
+        req: AiToolRequestContext
+    ): Result<AiToolAssistResult> = runCatching {
+        val systemPrompt = """
+            You are the AI Feature Assistant inside APK Editor Master (${req.target.title}).
+            Reply with ONLY a single JSON object:
+            {
+              "answerText": "...",
+              "sqlQuery": "",
+              "templateTitle": "",
+              "templateCategory": "",
+              "templateCode": "",
+              "rewrittenFileContent": "",
+              "suggestedHexColor": "",
+              "arscPatches": [{"index": 0, "newValue": "..."}]
+            }
+            Rules:
+            - SQLITE_EDITOR: put SQLite statement in sqlQuery when relevant.
+            - ARSC_EDITOR: put string edits in arscPatches referencing exact integer index.
+            - PATCH_STUDIO: put Smali/code body in templateCode, plus templateTitle & templateCategory.
+            - WORKSPACE_FILE: if modifying the open file, put full updated text in rewrittenFileContent.
+            - COLOR_CONVERTER: put #AARRGGBB hex in suggestedHexColor.
+            Respond in user's language.
+        """.trimIndent()
+
+        val userPrompt = buildString {
+            appendLine("Tool: ${req.target.title}")
+            appendLine("User Request: ${req.prompt}")
+            if (req.summaryHeader.isNotBlank()) appendLine("Summary: ${req.summaryHeader}")
+            if (req.currentFilePath.isNotBlank()) appendLine("Open File: ${req.currentFilePath}")
+            if (req.currentFileContent.isNotBlank()) {
+                appendLine("Open File Content:")
+                appendLine(req.currentFileContent.take(5000))
+            }
+            if (req.detailSnippet.isNotBlank()) {
+                appendLine("Tool Data Context:")
+                appendLine(req.detailSnippet.take(5000))
+            }
+            if (req.arscEntries.isNotEmpty()) {
+                appendLine("ARSC String Entries (index: value):")
+                req.arscEntries.take(100).forEach { e ->
+                    appendLine("${e.index}: ${e.value.replace("\n", "\\n").take(140)}")
+                }
+            }
+        }
+
+        val slot = when (req.target) {
+            AiToolTarget.WORKSPACE_FILE, AiToolTarget.PATCH_STUDIO, AiToolTarget.SQLITE_EDITOR, AiToolTarget.ARSC_EDITOR -> AiFeatureSlot.PATCH
+            AiToolTarget.COLOR_CONVERTER -> AiFeatureSlot.TRANSLATE
+            else -> AiFeatureSlot.EXPLAIN
+        }
+
+        val resp = AiCore.execute(
+            primary = primary,
+            primaryApiKey = primaryKey,
+            backup = backup,
+            backupApiKey = backupKey,
+            featureModelOverride = featureModelOverride,
+            request = AiRequest(
+                systemPrompt = systemPrompt,
+                userPrompt = userPrompt,
+                jsonMode = true,
+                maxTokensOverride = 4096,
+                featureSlot = slot
+            )
+        ).getOrThrow()
+
+        val obj = HybridPatchParser.parseJson(resp.text)
+        val arscMap = req.arscEntries.associateBy { it.index }
+        val arscArr = obj.optJSONArray("arscPatches") ?: JSONArray()
+        val patches = buildList {
+            for (i in 0 until arscArr.length()) {
+                val item = arscArr.optJSONObject(i) ?: continue
+                val idx = item.optInt("index", -1)
+                if (idx >= 0) {
+                    add(AiArscPatch(idx, item.optString("newValue", ""), arscMap[idx]?.value.orEmpty()))
+                }
+            }
+        }
+
+        AiToolAssistResult(
+            answerText = obj.optString("answerText", resp.text),
+            sqlQuery = obj.optString("sqlQuery", ""),
+            arscPatches = patches,
+            templateTitle = obj.optString("templateTitle", ""),
+            templateCategory = obj.optString("templateCategory", "AI Smali"),
+            templateCode = obj.optString("templateCode", ""),
+            rewrittenFileContent = obj.optString("rewrittenFileContent", ""),
+            suggestedHexColor = obj.optString("suggestedHexColor", "")
+        )
+    }
+
     fun runToolAssistant(
         apiKey: String,
         modelId: String,

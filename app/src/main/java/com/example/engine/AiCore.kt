@@ -12,9 +12,24 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
+data class AiChatMessage(
+    val role: String, // "user" or "assistant"
+    val content: String
+)
+
 data class AiRequest(
     val systemPrompt: String,
     val userPrompt: String,
+    val jsonMode: Boolean = false,
+    val jsonSchema: JSONObject? = null,
+    val maxTokensOverride: Int? = null,
+    val featureSlot: AiFeatureSlot = AiFeatureSlot.CHAT,
+    val onStreamChunk: ((String) -> Unit)? = null
+)
+
+data class AiMessagesRequest(
+    val systemPrompt: String,
+    val messages: List<AiChatMessage>,
     val jsonMode: Boolean = false,
     val jsonSchema: JSONObject? = null,
     val maxTokensOverride: Int? = null,
@@ -103,10 +118,39 @@ object AiCore {
         request: AiRequest,
         token: AiCancellationToken = AiCancellationToken()
     ): Result<AiResponse> {
+        return executeMessages(
+            primary = primary,
+            primaryApiKey = primaryApiKey,
+            backup = backup,
+            backupApiKey = backupApiKey,
+            featureModelOverride = featureModelOverride,
+            request = AiMessagesRequest(
+                systemPrompt = request.systemPrompt,
+                messages = listOf(AiChatMessage("user", request.userPrompt)),
+                jsonMode = request.jsonMode,
+                jsonSchema = request.jsonSchema,
+                maxTokensOverride = request.maxTokensOverride,
+                featureSlot = request.featureSlot,
+                onStreamChunk = request.onStreamChunk
+            ),
+            token = token
+        )
+    }
+
+    fun executeMessages(
+        primary: AiSlotConfig,
+        primaryApiKey: String,
+        backup: AiSlotConfig? = null,
+        backupApiKey: String = "",
+        featureModelOverride: String = "",
+        request: AiMessagesRequest,
+        token: AiCancellationToken = AiCancellationToken()
+    ): Result<AiResponse> {
         activeToken = token
         val effectivePrimary = if (featureModelOverride.isNotBlank()) {
             primary.copy(modelId = featureModelOverride.trim())
         } else primary
+        val promptChars = request.systemPrompt.length + request.messages.sumOf { it.content.length }
 
         val primaryResult = callSlotWithRetry(effectivePrimary, primaryApiKey, request, token)
         if (primaryResult.isSuccess) {
@@ -117,7 +161,7 @@ object AiCore {
                     providerId = effectivePrimary.providerId,
                     modelId = effectivePrimary.modelId,
                     usedBackupSlot = false,
-                    estimatedPromptTokens = estimateTokens(request.systemPrompt + request.userPrompt),
+                    estimatedPromptTokens = (promptChars / 4).coerceAtLeast(1),
                     estimatedCompletionTokens = estimateTokens(text)
                 )
             )
@@ -145,7 +189,7 @@ object AiCore {
                         providerId = backup.providerId,
                         modelId = backup.modelId,
                         usedBackupSlot = true,
-                        estimatedPromptTokens = estimateTokens(request.systemPrompt + request.userPrompt),
+                        estimatedPromptTokens = (promptChars / 4).coerceAtLeast(1),
                         estimatedCompletionTokens = estimateTokens(text)
                     )
                 )
@@ -160,10 +204,50 @@ object AiCore {
         return Result.failure(err ?: IllegalStateException("Permintaan AI gagal."))
     }
 
+    /**
+     * Runs multi-turn tool loop (max 4 rounds) when model outputs `TOOL:{"name":...,"args":{...}}`.
+     */
+    fun executeWithTools(
+        primary: AiSlotConfig,
+        primaryApiKey: String,
+        backup: AiSlotConfig? = null,
+        backupApiKey: String = "",
+        featureModelOverride: String = "",
+        request: AiMessagesRequest,
+        token: AiCancellationToken = AiCancellationToken(),
+        toolRunner: (String) -> String?
+    ): Result<AiResponse> {
+        val conv = request.messages.toMutableList()
+        var lastResp: AiResponse? = null
+        for (round in 0 until 4) {
+            if (token.isCancelled()) return Result.failure(IllegalStateException("Permintaan AI dibatalkan."))
+            val res = executeMessages(
+                primary = primary,
+                primaryApiKey = primaryApiKey,
+                backup = backup,
+                backupApiKey = backupApiKey,
+                featureModelOverride = featureModelOverride,
+                request = request.copy(
+                    messages = conv,
+                    onStreamChunk = if (round == 0) request.onStreamChunk else null
+                ),
+                token = token
+            )
+            if (res.isFailure) return res
+            val resp = res.getOrThrow()
+            lastResp = resp
+            val toolOut = toolRunner(resp.text) ?: return Result.success(resp)
+            conv.add(AiChatMessage("assistant", resp.text))
+            conv.add(AiChatMessage("user", "TOOL_RESULT:\n$toolOut\nLanjutkan jawabanmu."))
+        }
+        return lastResp?.let { Result.success(it) }
+            ?: Result.failure(IllegalStateException("Loop tool AI melebihi batas."))
+    }
+
     fun testConnection(config: AiSlotConfig, apiKey: String): Result<String> = runCatching {
-        val req = AiRequest(
+        val req = AiMessagesRequest(
             systemPrompt = "You are a connectivity probe. Reply with exactly: OK",
-            userPrompt = "Ping",
+            messages = listOf(AiChatMessage("user", "Ping")),
             maxTokensOverride = 64
         )
         val res = callSlotOnce(config, apiKey, req, AiCancellationToken())
@@ -224,7 +308,7 @@ object AiCore {
     private fun callSlotWithRetry(
         config: AiSlotConfig,
         apiKey: String,
-        request: AiRequest,
+        request: AiMessagesRequest,
         token: AiCancellationToken
     ): Result<String> {
         var lastError: Throwable? = null
@@ -252,7 +336,7 @@ object AiCore {
     private fun callSlotOnce(
         config: AiSlotConfig,
         apiKey: String,
-        request: AiRequest,
+        request: AiMessagesRequest,
         token: AiCancellationToken
     ): String {
         val preset = AiProviderCatalog.byId(config.providerId)
@@ -284,7 +368,7 @@ object AiCore {
         apiKey: String,
         config: AiSlotConfig,
         systemPrompt: String,
-        request: AiRequest,
+        request: AiMessagesRequest,
         maxTokens: Int
     ): String {
         val safeModel = model.removePrefix("models/")
@@ -295,16 +379,21 @@ object AiCore {
             applyAuthHeader(this, AiProtocol.GEMINI, apiKey)
             applyCustomHeaders(this, config.customHeadersJson)
         }
+        val contentsArr = JSONArray().apply {
+            request.messages.forEach { m ->
+                put(JSONObject().apply {
+                    put("role", if (m.role == "assistant" || m.role == "model") "model" else "user")
+                    put("parts", JSONArray().put(JSONObject().put("text", m.content)))
+                })
+            }
+        }
         val body = JSONObject().apply {
             if (systemPrompt.isNotBlank()) {
                 put("systemInstruction", JSONObject().apply {
                     put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
                 })
             }
-            put("contents", JSONArray().put(JSONObject().apply {
-                put("role", "user")
-                put("parts", JSONArray().put(JSONObject().put("text", request.userPrompt)))
-            }))
+            put("contents", contentsArr)
             put("generationConfig", JSONObject().apply {
                 put("maxOutputTokens", maxTokens)
                 put("temperature", config.temperature.toDouble())
@@ -344,7 +433,7 @@ object AiCore {
         apiKey: String,
         config: AiSlotConfig,
         systemPrompt: String,
-        request: AiRequest,
+        request: AiMessagesRequest,
         maxTokens: Int,
         token: AiCancellationToken
     ): String {
@@ -360,7 +449,9 @@ object AiCore {
             if (systemPrompt.isNotBlank()) {
                 put(JSONObject().put("role", "system").put("content", systemPrompt))
             }
-            put(JSONObject().put("role", "user").put("content", request.userPrompt))
+            request.messages.forEach { m ->
+                put(JSONObject().put("role", if (m.role == "model") "assistant" else m.role).put("content", m.content))
+            }
         }
         val body = JSONObject().apply {
             put("model", model)
@@ -425,7 +516,7 @@ object AiCore {
         apiKey: String,
         config: AiSlotConfig,
         systemPrompt: String,
-        request: AiRequest,
+        request: AiMessagesRequest,
         maxTokens: Int,
         token: AiCancellationToken
     ): String {
@@ -437,16 +528,18 @@ object AiCore {
             applyAuthHeader(this, AiProtocol.ANTHROPIC, apiKey)
             applyCustomHeaders(this, config.customHeadersJson)
         }
+        val messagesArr = JSONArray().apply {
+            request.messages.forEach { m ->
+                put(JSONObject().put("role", if (m.role == "model") "assistant" else m.role).put("content", m.content))
+            }
+        }
         val body = JSONObject().apply {
             put("model", model)
             put("max_tokens", maxTokens)
             put("temperature", config.temperature.toDouble())
             if (systemPrompt.isNotBlank()) put("system", systemPrompt)
             if (wantStream) put("stream", true)
-            put("messages", JSONArray().put(JSONObject().apply {
-                put("role", "user")
-                put("content", request.userPrompt)
-            }))
+            put("messages", messagesArr)
         }
         OutputStreamWriter(conn.outputStream, StandardCharsets.UTF_8).use { it.write(body.toString()) }
         val code = conn.responseCode

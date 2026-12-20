@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -31,7 +32,10 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,24 +51,34 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.PatchTemplate
+import com.example.engine.AiCrashTracker
 import com.example.engine.AiToolTarget
+import com.example.engine.VoiceNavTarget
 import com.example.ui.ApkEditorViewModel
 import com.example.ui.components.AiAutoFixDialog
 import com.example.ui.components.AiFeaturePlanDialog
 import com.example.ui.components.AiToolAssistantDialog
 import com.example.ui.screens.AboutModScreen
+import com.example.ui.screens.AiChatScreen
+import com.example.ui.screens.AiCodeDoctorScreen
+import com.example.ui.screens.AiHubScreen
+import com.example.ui.screens.AiProjectStudioScreen
+import com.example.ui.screens.AiSearchScreen
 import com.example.ui.screens.ApkWorkspaceScreen
 import com.example.ui.screens.ArscEditorScreen
 import com.example.ui.screens.AxmlViewerScreen
 import com.example.ui.screens.ChangelogsScreen
 import com.example.ui.screens.ColorConverterScreen
+import com.example.ui.screens.CommonEditScreen
 import com.example.ui.screens.DexToolsScreen
 import com.example.ui.screens.HelpScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.InstalledAppsScreen
 import com.example.ui.screens.PatchTemplatesScreen
 import com.example.ui.screens.PermissionsInfoScreen
+import com.example.ui.screens.ProjectHistoryScreen
 import com.example.ui.screens.ProjectsScreen
+import com.example.ui.screens.PromptLibraryScreen
 import com.example.ui.screens.Routes
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SignVerifyScreen
@@ -74,11 +88,41 @@ import com.example.ui.screens.SqliteEditorScreen
 import com.example.ui.theme.ApkEditorTheme
 
 class MainActivity : ComponentActivity() {
+    private var incomingTextExtra by mutableStateOf<Pair<Int, String>?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        AiCrashTracker.install(this)
+        handleIncomingIntent(intent)
         setContent {
-            ApkEditorApp()
+            ApkEditorApp(
+                incomingAiTrigger = incomingTextExtra,
+                onConsumeIncomingAiTrigger = { incomingTextExtra = null }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(i: Intent?) {
+        if (i == null) return
+        when (i.action) {
+            Intent.ACTION_SEND -> {
+                val txt = i.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+                if (txt.isNotEmpty()) incomingTextExtra = 1 to txt
+            }
+            Intent.ACTION_PROCESS_TEXT -> {
+                val txt = i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.trim().orEmpty()
+                if (txt.isNotEmpty()) {
+                    val low = txt.lowercase()
+                    val isErr = low.contains("error") || low.contains("exception") || low.contains("failed") || low.contains("\tat ")
+                    incomingTextExtra = (if (isErr) 1 else 2) to txt
+                }
+            }
         }
     }
 }
@@ -91,7 +135,11 @@ private data class TopNavItem(
 )
 
 @Composable
-fun ApkEditorApp(viewModel: ApkEditorViewModel = viewModel()) {
+fun ApkEditorApp(
+    viewModel: ApkEditorViewModel = viewModel(),
+    incomingAiTrigger: Pair<Int, String>? = null,
+    onConsumeIncomingAiTrigger: () -> Unit = {}
+) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
     val isLoadingApps by viewModel.isLoadingApps.collectAsStateWithLifecycle()
@@ -105,11 +153,24 @@ fun ApkEditorApp(viewModel: ApkEditorViewModel = viewModel()) {
     val aiSyncStatus by viewModel.aiSyncStatus.collectAsStateWithLifecycle()
     val aiFeaturePlanState by viewModel.aiFeaturePlanState.collectAsStateWithLifecycle()
     val aiToolAssistState by viewModel.aiToolAssistState.collectAsStateWithLifecycle()
+    val aiChatState by viewModel.aiChatState.collectAsStateWithLifecycle()
+    val hybridStudioState by viewModel.hybridStudioState.collectAsStateWithLifecycle()
+    val aiSearchState by viewModel.aiSearchState.collectAsStateWithLifecycle()
+    val codeDoctorState by viewModel.codeDoctorState.collectAsStateWithLifecycle()
+    val projectHistoryState by viewModel.projectHistoryState.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Routes.HOME
     val context = LocalContext.current
+
+    LaunchedEffect(incomingAiTrigger) {
+        if (incomingAiTrigger != null) {
+            viewModel.hybrid.prefillHybridStudio(mode = incomingAiTrigger.first, prompt = incomingAiTrigger.second)
+            navController.navigate(Routes.AI_PROJECT_STUDIO)
+            onConsumeIncomingAiTrigger()
+        }
+    }
 
     val apkPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -255,6 +316,41 @@ fun ApkEditorApp(viewModel: ApkEditorViewModel = viewModel()) {
                                     onLoadApps = viewModel::loadInstalledApps,
                                     onOpenApkFile = { file, title ->
                                         viewModel.openApkFromFile(file, title) {
+                                            viewModel.requestWorkspaceTab(0)
+                                            navController.navigate(Routes.WORKSPACE)
+                                        }
+                                    },
+                                    onOpenSimpleEdit = { file, title ->
+                                        viewModel.openApkFromFile(file, title) {
+                                            viewModel.requestWorkspaceTab(4)
+                                            navController.navigate(Routes.WORKSPACE)
+                                        }
+                                    },
+                                    onOpenCommonEdit = { file, title ->
+                                        viewModel.openApkFromFile(file, title) {
+                                            navController.navigate(Routes.COMMON_EDIT)
+                                        }
+                                    },
+                                    onOpenResEncryption = { file, title ->
+                                        viewModel.openApkFromFile(file, title) {
+                                            viewModel.requestWorkspaceTab(3)
+                                            navController.navigate(Routes.WORKSPACE)
+                                        }
+                                    },
+                                    onOpenObfuscateString = { file, _ ->
+                                        viewModel.inspectDexFromApkFile(file) {
+                                            navController.navigate(Routes.DEX_TOOLS)
+                                        }
+                                    },
+                                    onOpenGetSignature = { file ->
+                                        viewModel.inspectApkSignatureFile(file) {
+                                            navController.navigate(Routes.SIGN_VERIFY)
+                                        }
+                                    },
+                                    onOpenXmlEdit = { file, title ->
+                                        viewModel.openApkFromFile(file, title) {
+                                            viewModel.requestWorkspaceTab(1)
+                                            viewModel.openWorkspaceTextFile("AndroidManifest.xml")
                                             navController.navigate(Routes.WORKSPACE)
                                         }
                                     },
@@ -311,6 +407,18 @@ fun ApkEditorApp(viewModel: ApkEditorViewModel = viewModel()) {
                                     onCloseClassPreview = viewModel::closeWorkspaceClassPreview,
                                     onDecompileOpenSmaliToJava = viewModel::decompileOpenSmaliFileToJava,
                                     onClearOpenFileJavaPreview = viewModel::clearOpenFileJavaPreview,
+                                    onUndoProject = viewModel::undoWorkspaceProject,
+                                    onRedoProject = viewModel::redoWorkspaceProject,
+                                    onOpenHistory = {
+                                        viewModel.hybrid.refreshProjectHistory()
+                                        navController.navigate(Routes.PROJECT_HISTORY)
+                                    },
+                                    onOpenProjectAiStudio = { navController.navigate(Routes.AI_PROJECT_STUDIO) },
+                                    onOpenCodeDoctorForFile = { rel, txt ->
+                                        viewModel.hybrid.loadCodeDoctorFile(rel, txt)
+                                        navController.navigate(Routes.AI_CODE_DOCTOR)
+                                    },
+                                    onConsumeRequestedTab = { viewModel.requestWorkspaceTab(null) },
                                     onClearStatus = viewModel::clearWorkspaceStatus,
                                     onBack = { navController.popBackStack() }
                                 )
@@ -524,6 +632,122 @@ fun ApkEditorApp(viewModel: ApkEditorViewModel = viewModel()) {
 
                             composable(Routes.PERMISSIONS) {
                                 PermissionsInfoScreen(onBack = { navController.popBackStack() })
+                            }
+
+                            composable(Routes.AI_HUB) {
+                                AiHubScreen(
+                                    settings = settings,
+                                    activeProject = workspace.activeProject,
+                                    isAiUsable = viewModel.hybrid.isAiUsable(settings),
+                                    onSetAiEnabled = viewModel::setAiEnabled,
+                                    onSetAiMode = viewModel::setAiDefaultMode,
+                                    onAnalyzeCrash = {
+                                        viewModel.hybrid.loadLastCrashIntoDoctor()
+                                        navController.navigate(Routes.AI_CODE_DOCTOR)
+                                    },
+                                    onNavigate = { r -> navController.navigate(r) },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(Routes.AI_CHAT) {
+                                AiChatScreen(
+                                    state = aiChatState,
+                                    aiUsable = viewModel.hybrid.isAiUsable(settings),
+                                    onSendMessage = viewModel.hybrid::sendChatMessage,
+                                    onSuggestContinuation = viewModel.hybrid::suggestChatContinuation,
+                                    onClearHistory = viewModel.hybrid::clearChatHistory,
+                                    onStopActive = viewModel.hybrid::cancelActiveAi,
+                                    onVoiceNav = { target ->
+                                        val route = when (target) {
+                                            VoiceNavTarget.AI_SETTINGS -> Routes.SETTINGS
+                                            VoiceNavTarget.AI_CODE -> Routes.AI_CODE_DOCTOR
+                                            VoiceNavTarget.AI_SEARCH -> Routes.AI_SEARCH
+                                            VoiceNavTarget.AI_HUB -> Routes.AI_HUB
+                                            VoiceNavTarget.HOME -> Routes.HOME
+                                        }
+                                        navController.navigate(route)
+                                    },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(Routes.AI_PROJECT_STUDIO) {
+                                AiProjectStudioScreen(
+                                    state = hybridStudioState,
+                                    activeProject = workspace.activeProject,
+                                    canUndo = workspace.canUndo,
+                                    onScanProject = viewModel.hybrid::scanActiveProjectLocal,
+                                    onRunAi = viewModel.hybrid::runHybridProjectAi,
+                                    onApplyPlan = viewModel.hybrid::applyHybridPatchPlan,
+                                    onRejectPlan = viewModel.hybrid::rejectHybridPatchPlan,
+                                    onUndoLast = viewModel::undoWorkspaceProject,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(Routes.AI_SEARCH) {
+                                AiSearchScreen(
+                                    state = aiSearchState,
+                                    activeProject = workspace.activeProject,
+                                    onSearch = viewModel.hybrid::searchProjectKeywords,
+                                    onInsight = viewModel.hybrid::runProjectFolderInsight,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(Routes.AI_CODE_DOCTOR) {
+                                AiCodeDoctorScreen(
+                                    state = codeDoctorState,
+                                    canUndo = workspace.canUndo,
+                                    onLoadFile = { path -> viewModel.hybrid.loadCodeDoctorFile(path) },
+                                    onRunAi = viewModel.hybrid::runCodeDoctorAi,
+                                    onAccept = viewModel.hybrid::acceptCodeDoctorChanges,
+                                    onReject = viewModel.hybrid::rejectCodeDoctorChanges,
+                                    onUndo = viewModel::undoWorkspaceProject,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(Routes.PROJECT_HISTORY) {
+                                ProjectHistoryScreen(
+                                    state = projectHistoryState,
+                                    canUndo = workspace.canUndo,
+                                    canRedo = workspace.canRedo,
+                                    onUndo = viewModel::undoWorkspaceProject,
+                                    onRedo = viewModel::redoWorkspaceProject,
+                                    onCreateCheckpoint = viewModel::createWorkspaceCheckpoint,
+                                    onInspectEntry = viewModel.hybrid::inspectJournalEntry,
+                                    onDismissEntry = viewModel.hybrid::clearSelectedJournalEntry,
+                                    onRestoreEntry = viewModel.hybrid::restoreToJournalEntry,
+                                    onRestoreFile = viewModel.hybrid::restoreFileFromJournal,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(Routes.PROMPT_LIBRARY) {
+                                PromptLibraryScreen(
+                                    defaultPackage = workspace.activeProject?.packageName.orEmpty(),
+                                    defaultFile = workspace.openFilePath.orEmpty(),
+                                    onUsePromptInStudio = { tpl, resolved ->
+                                        viewModel.hybrid.prefillHybridStudio(
+                                            mode = tpl.targetMode,
+                                            prompt = resolved,
+                                            filePath = workspace.openFilePath
+                                        )
+                                        navController.navigate(Routes.AI_PROJECT_STUDIO)
+                                    },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(Routes.COMMON_EDIT) {
+                                CommonEditScreen(
+                                    activeProject = workspace.activeProject,
+                                    manifest = workspace.manifestResult,
+                                    onApplyCommonEdit = viewModel.hybrid::applyCommonEdit,
+                                    onBack = { navController.popBackStack() }
+                                )
                             }
                         }
                     }

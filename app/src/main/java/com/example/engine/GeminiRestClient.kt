@@ -174,6 +174,67 @@ object GeminiRestClient {
         parseProposalJson(rawJson)
     }
 
+    fun generateBuildFixProposalWithAiCore(
+        primary: AiSlotConfig,
+        primaryKey: String,
+        backup: AiSlotConfig,
+        backupKey: String,
+        featureModelOverride: String,
+        context: BuildErrorContext,
+        analyzedContext: String = ""
+    ): Result<AiBuildFixProposal> = runCatching {
+        val systemPrompt = """
+            You are an Android APK build & packaging diagnostic expert inside APK Editor Master.
+            Analyze the failed APK build/sign/merge error log and reply ONLY with a valid JSON object:
+            {
+              "diagnosis": "...",
+              "fixSummary": "...",
+              "actions": [
+                {"type": "CLEAN_META_INF|DELETE_FILE|REWRITE_FILE|SET_AUTO_SIGN|SET_COMPRESS_NATIVE_LIBS|RETRY_ONLY", "targetPath": "", "newContent": "", "boolValue": false, "description": "..."}
+              ]
+            }
+            Keep actions minimal, safe, and directly targeted at the root cause.
+        """.trimIndent()
+
+        val userPrompt = buildString {
+            appendLine("Operation: ${context.operation.label}")
+            if (context.projectName.isNotBlank()) appendLine("Project: ${context.projectName}")
+            if (context.packageName.isNotBlank()) appendLine("Package: ${context.packageName}")
+            appendLine("Settings: autoSignOnBuild=${context.autoSignEnabled}, compressNativeLibs=${context.compressNativeLibs}")
+            if (analyzedContext.isNotBlank()) {
+                appendLine(analyzedContext)
+            } else {
+                appendLine("Error Log:")
+                appendLine(context.errorLog.take(3500))
+            }
+            if (context.fileSample.isNotEmpty()) {
+                appendLine("Workspace files sample:")
+                appendLine(context.fileSample.take(40).joinToString("\n"))
+            }
+            if (context.manifestSnippet.isNotBlank()) {
+                appendLine("Manifest snippet:")
+                appendLine(context.manifestSnippet.take(2500))
+            }
+        }
+
+        val resp = AiCore.execute(
+            primary = primary,
+            primaryApiKey = primaryKey,
+            backup = backup,
+            backupApiKey = backupKey,
+            featureModelOverride = featureModelOverride,
+            request = AiRequest(
+                systemPrompt = systemPrompt,
+                userPrompt = userPrompt,
+                jsonMode = true,
+                maxTokensOverride = 3072,
+                featureSlot = AiFeatureSlot.AUTO_FIX
+            )
+        ).getOrThrow()
+
+        parseProposalJson(HybridPatchParser.parseJson(resp.text).toString())
+    }
+
     private fun parseProposalJson(rawJson: String): AiBuildFixProposal {
         val cleaned = rawJson.trim()
             .removePrefix("```json")

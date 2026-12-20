@@ -24,6 +24,7 @@ import com.example.engine.AiFeaturePlan
 import com.example.engine.AiFeatureSlot
 import com.example.engine.AiProviderCatalog
 import com.example.engine.AiSlotConfig
+import com.example.engine.ApkErrorAnalyzer
 import com.example.engine.AiToolRequestContext
 import com.example.engine.AiToolTarget
 import com.example.engine.AiWorkspaceOpType
@@ -106,7 +107,8 @@ data class WorkspaceUiState(
     val statusMessage: String? = null,
     val lastBuiltApk: File? = null,
     val canUndo: Boolean = false,
-    val canRedo: Boolean = false
+    val canRedo: Boolean = false,
+    val requestedTab: Int? = null
 )
 
 data class ToolsUiState(
@@ -197,9 +199,77 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
     private var lastSplitSignOutput: Boolean = true
     private var lastSplitCompressLibs: Boolean = false
 
+    val hybrid = HybridAiController(
+        app = application,
+        scope = viewModelScope,
+        getSettings = { settings.value },
+        getActiveProject = { _workspace.value.activeProject },
+        onReloadProject = { prj -> loadProjectIntoWorkspace(prj) }
+    )
+
+    val aiChatState = hybrid.chat
+    val hybridStudioState = hybrid.studio
+    val aiSearchState = hybrid.search
+    val codeDoctorState = hybrid.codeDoctor
+    val projectHistoryState = hybrid.history
+
     init {
         refreshProjects()
         refreshCacheSize()
+        hybrid.loadChatHistory()
+    }
+
+    fun requestWorkspaceTab(tabIndex: Int?) {
+        _workspace.update { it.copy(requestedTab = tabIndex) }
+    }
+
+    fun inspectApkSignatureFile(file: File, onReady: () -> Unit) {
+        viewModelScope.launch {
+            _tools.update { it.copy(isBusy = true, error = null, signedOutputApk = null) }
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val temp = File(getApplication<Application>().cacheDir, "sig_${System.currentTimeMillis()}.apk")
+                    file.copyTo(temp, overwrite = true)
+                    temp to ApkSignerEngine.verifyApk(temp)
+                }
+            }
+            res.onSuccess { (tmp, report) ->
+                _tools.update { it.copy(isBusy = false, selectedApkForSign = tmp, signatureReport = report) }
+                onReady()
+            }.onFailure { e ->
+                _tools.update { it.copy(isBusy = false, error = e.message) }
+            }
+        }
+    }
+
+    fun inspectDexFromApkFile(file: File, onReady: () -> Unit) {
+        viewModelScope.launch {
+            _tools.update { it.copy(isBusy = true, error = null, dexSelectedClass = null, dexDecompiledSmali = "", dexDecompiledJava = "") }
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = java.util.zip.ZipFile(file).use { zip ->
+                        zip.getInputStream(zip.getEntry("classes.dex") ?: error("APK tidak punya classes.dex")).readBytes()
+                    }
+                    val parsed = DexEngine.parse(bytes)
+                    val classes = SmaliJavaEngine.loadDexClasses(bytes)
+                    Triple("classes.dex (${file.name})", bytes, parsed to classes)
+                }
+            }
+            res.onSuccess { (name, bytes, pair) ->
+                _tools.update {
+                    it.copy(
+                        isBusy = false,
+                        dexFileName = name,
+                        dexRawBytes = bytes,
+                        dexData = pair.first,
+                        dexClasses = pair.second
+                    )
+                }
+                onReady()
+            }.onFailure { e ->
+                _tools.update { it.copy(isBusy = false, error = e.message) }
+            }
+        }
     }
 
     fun refreshProjects() {
@@ -370,6 +440,7 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                     canRedo = journal.canRedo()
                 )
             }
+            hybrid.refreshProjectHistory()
         }
     }
 
@@ -1405,17 +1476,25 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
     fun requestAiAutoFix() {
         val failure = _lastBuildFailure.value ?: return
         val cfg = settings.value
-        if (cfg.geminiApiKey.isBlank()) {
+        if (!hybrid.isAiUsable(cfg)) {
             _aiAutoFixState.value = AiAutoFixUiState.MissingApiKey
             return
         }
         viewModelScope.launch {
             _aiAutoFixState.value = AiAutoFixUiState.Analyzing
             val result = withContext(Dispatchers.IO) {
-                GeminiRestClient.generateBuildFixProposal(
-                    apiKey = cfg.geminiApiKey,
-                    modelId = cfg.geminiModel,
-                    context = failure
+                val activeRoot = _workspace.value.activeProject?.let { File(it.rootDir, "files") }
+                val analyzed = if (activeRoot != null && activeRoot.isDirectory) {
+                    ApkErrorAnalyzer.buildContext(activeRoot, failure.errorLog)
+                } else ""
+                GeminiRestClient.generateBuildFixProposalWithAiCore(
+                    primary = cfg.aiPrimaryConfig,
+                    primaryKey = cfg.aiPrimaryApiKey,
+                    backup = cfg.aiBackupConfig,
+                    backupKey = cfg.aiBackupApiKey,
+                    featureModelOverride = cfg.aiFeatureModels[AiFeatureSlot.AUTO_FIX].orEmpty(),
+                    context = failure,
+                    analyzedContext = analyzed
                 )
             }
             _aiAutoFixState.value = result.fold(
@@ -1509,7 +1588,7 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
     fun requestApkFeaturePlan(command: String) {
         val project = _workspace.value.activeProject ?: return
         val cfg = settings.value
-        if (cfg.geminiApiKey.isBlank()) {
+        if (!hybrid.isAiUsable(cfg)) {
             _aiFeaturePlanState.value = AiFeaturePlanUiState.MissingApiKey
             return
         }
@@ -1536,9 +1615,12 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }
             val result = withContext(Dispatchers.IO) {
-                GeminiStudioEngine.generateFeaturePlan(
-                    apiKey = cfg.geminiApiKey,
-                    modelId = cfg.geminiModel,
+                GeminiStudioEngine.generateFeaturePlanWithAiCore(
+                    primary = cfg.aiPrimaryConfig,
+                    primaryKey = cfg.aiPrimaryApiKey,
+                    backup = cfg.aiBackupConfig,
+                    backupKey = cfg.aiBackupApiKey,
+                    featureModelOverride = cfg.aiFeatureModels[AiFeatureSlot.PATCH].orEmpty(),
                     userCommand = command,
                     context = ctx
                 )
@@ -1664,7 +1746,7 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openToolAssistant(target: AiToolTarget, initialPrompt: String = "") {
-        val missingKey = settings.value.geminiApiKey.isBlank()
+        val missingKey = !hybrid.isAiUsable(settings.value)
         _aiToolAssistState.value = AiToolAssistUiState.Open(
             target = target,
             prompt = initialPrompt,
@@ -1678,7 +1760,7 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun runToolAssistantPrompt(target: AiToolTarget, prompt: String) {
         val cfg = settings.value
-        if (cfg.geminiApiKey.isBlank()) {
+        if (!hybrid.isAiUsable(cfg)) {
             _aiToolAssistState.value = AiToolAssistUiState.Open(
                 target = target,
                 prompt = prompt,
@@ -1694,10 +1776,18 @@ class ApkEditorViewModel(application: Application) : AndroidViewModel(applicatio
 
         viewModelScope.launch {
             val req = withContext(Dispatchers.IO) { buildToolRequestContext(target, prompt) }
+            val slot = when (target) {
+                AiToolTarget.WORKSPACE_FILE, AiToolTarget.PATCH_STUDIO, AiToolTarget.SQLITE_EDITOR, AiToolTarget.ARSC_EDITOR -> AiFeatureSlot.PATCH
+                AiToolTarget.COLOR_CONVERTER -> AiFeatureSlot.TRANSLATE
+                else -> AiFeatureSlot.EXPLAIN
+            }
             val result = withContext(Dispatchers.IO) {
-                GeminiStudioEngine.runToolAssistant(
-                    apiKey = cfg.geminiApiKey,
-                    modelId = cfg.geminiModel,
+                GeminiStudioEngine.runToolAssistantWithAiCore(
+                    primary = cfg.aiPrimaryConfig,
+                    primaryKey = cfg.aiPrimaryApiKey,
+                    backup = cfg.aiBackupConfig,
+                    backupKey = cfg.aiBackupApiKey,
+                    featureModelOverride = cfg.aiFeatureModels[slot].orEmpty(),
                     req = req
                 )
             }

@@ -75,5 +75,6 @@ dependencies {
     implementation(libs.android.smali.baksmali)
     implementation(libs.android.smali.dexlib2)
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

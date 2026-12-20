@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Code
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
@@ -41,6 +46,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -118,6 +125,12 @@ fun ApkWorkspaceScreen(
     onCloseClassPreview: () -> Unit = {},
     onDecompileOpenSmaliToJava: (String) -> Unit = {},
     onClearOpenFileJavaPreview: () -> Unit = {},
+    onUndoProject: () -> Unit = {},
+    onRedoProject: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
+    onOpenProjectAiStudio: () -> Unit = {},
+    onOpenCodeDoctorForFile: (String, String) -> Unit = { _, _ -> },
+    onConsumeRequestedTab: () -> Unit = {},
     onClearStatus: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -126,6 +139,15 @@ fun ApkWorkspaceScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var smaliCurrentDir by remember(state.activeProject?.id, state.selectedDexForDecompile) { mutableStateOf("") }
     var replaceTargetRelPath by remember { mutableStateOf<String?>(null) }
+    var showRebuildConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.requestedTab) {
+        val t = state.requestedTab
+        if (t != null && t in 0..4) {
+            selectedTab = t
+            onConsumeRequestedTab()
+        }
+    }
 
     val replaceFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -179,11 +201,24 @@ fun ApkWorkspaceScreen(
         var editableText by remember(state.openFilePath, state.openFileContent) {
             mutableStateOf(state.openFileContent)
         }
+        var undoHistory by remember(state.openFilePath) { mutableStateOf(listOf<String>()) }
+        var redoHistory by remember(state.openFilePath) { mutableStateOf(listOf<String>()) }
         var findQuery by remember { mutableStateOf("") }
+        var replaceQuery by remember { mutableStateOf("") }
         var showFind by remember { mutableStateOf(false) }
+        var showGoToLine by remember { mutableStateOf(false) }
+        var goToLineInput by remember { mutableStateOf("") }
 
         val isSmaliFile = state.openFilePath.endsWith(".smali", ignoreCase = true)
         val showingJava = state.openFileJavaPreview != null
+
+        fun commitTextChange(next: String) {
+            if (next != editableText) {
+                undoHistory = (undoHistory + editableText).takeLast(30)
+                redoHistory = emptyList()
+                editableText = next
+            }
+        }
 
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -217,7 +252,7 @@ fun ApkWorkspaceScreen(
                             Icon(Icons.Default.AutoFixHigh, contentDescription = "AI Code Assistant")
                         }
                         IconButton(onClick = { showFind = !showFind }) {
-                            Icon(Icons.Default.Code, contentDescription = "Find text")
+                            Icon(Icons.Default.Code, contentDescription = "Find & Replace")
                         }
                         if (!state.openFileIsLarge && !showingJava) {
                             IconButton(
@@ -241,12 +276,94 @@ fun ApkWorkspaceScreen(
                 if (state.isBusy) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
+                if (!state.openFileIsLarge && !showingJava) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val prev = undoHistory.lastOrNull() ?: return@FilterChip
+                                redoHistory = redoHistory + editableText
+                                undoHistory = undoHistory.dropLast(1)
+                                editableText = prev
+                            },
+                            enabled = undoHistory.isNotEmpty(),
+                            label = { Text("Undo") }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val next = redoHistory.lastOrNull() ?: return@FilterChip
+                                undoHistory = undoHistory + editableText
+                                redoHistory = redoHistory.dropLast(1)
+                                editableText = next
+                            },
+                            enabled = redoHistory.isNotEmpty(),
+                            label = { Text("Redo") }
+                        )
+                        FilterChip(
+                            selected = showGoToLine,
+                            onClick = { showGoToLine = !showGoToLine },
+                            label = { Text("Line #") }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = { onOpenCodeDoctorForFile(state.openFilePath, editableText) },
+                            label = { Text("Edit AI + Diff") }
+                        )
+                        if (isSmaliFile) {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    val probe = "\n    const-string v0, \"Probe\"\n    invoke-static {v0, v0}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I\n"
+                                    commitTextChange(editableText + probe)
+                                },
+                                label = { Text("+Log.d") }
+                            )
+                        }
+                    }
+                }
+                if (showGoToLine) {
+                    val totalLines = remember(editableText) { editableText.count { it == '\n' } + 1 }
+                    OutlinedTextField(
+                        value = goToLineInput,
+                        onValueChange = { goToLineInput = it.filter(Char::isDigit) },
+                        label = { Text("Baris (1..$totalLines)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 if (showFind) {
                     SearchField(
                         query = findQuery,
                         onQueryChange = { findQuery = it },
-                        placeholder = "Find text in file (${if (findQuery.isNotBlank()) editableText.split(findQuery, ignoreCase = true).size - 1 else 0} matches)"
+                        placeholder = "Cari teks (${if (findQuery.isNotBlank()) editableText.split(findQuery, ignoreCase = true).size - 1 else 0} cocok)"
                     )
+                    if (!state.openFileIsLarge && !showingJava) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = replaceQuery,
+                                onValueChange = { replaceQuery = it },
+                                label = { Text("Ganti dengan...") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = {
+                                    if (findQuery.isNotEmpty()) {
+                                        commitTextChange(editableText.replace(findQuery, replaceQuery))
+                                    }
+                                },
+                                enabled = findQuery.isNotEmpty()
+                            ) {
+                                Text("Replace All")
+                            }
+                        }
+                    }
                 }
                 if (showingJava) {
                     MonospaceCodePanel(
@@ -269,7 +386,7 @@ fun ApkWorkspaceScreen(
                 } else {
                     OutlinedTextField(
                         value = editableText,
-                        onValueChange = { editableText = it },
+                        onValueChange = { commitTextChange(it) },
                         textStyle = TextStyle(
                             fontFamily = JetBrainsMonoFamily,
                             fontSize = settings.editorFontSizeSp.sp,
@@ -295,7 +412,23 @@ fun ApkWorkspaceScreen(
                 title = project.name,
                 subtitle = project.packageName.ifBlank { "${project.entryCount} entries" },
                 onBack = onBack,
-                actions = {
+                    actions = {
+                    if (state.canUndo) {
+                        IconButton(onClick = onUndoProject, modifier = Modifier.testTag("workspace_undo_btn")) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo workspace change")
+                        }
+                    }
+                    if (state.canRedo) {
+                        IconButton(onClick = onRedoProject, modifier = Modifier.testTag("workspace_redo_btn")) {
+                            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo workspace change")
+                        }
+                    }
+                    IconButton(onClick = onOpenHistory, modifier = Modifier.testTag("workspace_history_btn")) {
+                        Icon(Icons.Default.History, contentDescription = "Project Journal History")
+                    }
+                    IconButton(onClick = onOpenProjectAiStudio, modifier = Modifier.testTag("workspace_hybrid_ai_btn")) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = "Project AI Studio")
+                    }
                     if (state.lastBuiltApk != null) {
                         IconButton(
                             onClick = { shareExportedFile(context, state.lastBuiltApk) },
@@ -305,7 +438,9 @@ fun ApkWorkspaceScreen(
                         }
                     }
                     IconButton(
-                        onClick = onBuildApk,
+                        onClick = {
+                            if (settings.rebuildConfirmation) showRebuildConfirm = true else onBuildApk()
+                        },
                         modifier = Modifier.testTag("build_apk_button")
                     ) {
                         Icon(Icons.Default.Build, contentDescription = "Build APK")
@@ -394,6 +529,43 @@ fun ApkWorkspaceScreen(
                 )
             }
         }
+    }
+
+    if (showRebuildConfirm) {
+        var rebuildDex by remember { mutableStateOf(state.smaliFolders.isNotEmpty()) }
+        var rebuildRes by remember { mutableStateOf(true) }
+        var autoSign by remember { mutableStateOf(settings.autoSignOnBuild) }
+        AlertDialog(
+            onDismissRequest = { showRebuildConfirm = false },
+            title = { Text("Konfirmasi Rebuild APK") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Periksa opsi perakitan ulang sebelum membangun APK:", style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { rebuildDex = !rebuildDex }) {
+                        Checkbox(checked = rebuildDex, onCheckedChange = { rebuildDex = it })
+                        Text("Kompilasi ulang DEX (${state.dexEntries.size} dex)", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { rebuildRes = !rebuildRes }) {
+                        Checkbox(checked = rebuildRes, onCheckedChange = { rebuildRes = it })
+                        Text("Kemas resource & manifest", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { autoSign = !autoSign }) {
+                        Checkbox(checked = autoSign, onCheckedChange = { autoSign = it })
+                        Text("Auto-Sign output APK", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showRebuildConfirm = false
+                    if (rebuildDex && state.smaliFolders.isNotEmpty()) onCompileSmaliToDex()
+                    onBuildApk()
+                }) { Text("Build Sekarang") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRebuildConfirm = false }) { Text("Batal") }
+            }
+        )
     }
 }
 

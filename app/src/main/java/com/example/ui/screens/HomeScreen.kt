@@ -354,6 +354,10 @@ fun HomeScreen(
                             onDismissRequest = { overflowExpanded = false }
                         ) {
                             val menuItems = listOf(
+                                "AI Studio Hub" to { onNavigate(Routes.AI_HUB) },
+                                "Chat AI" to { onNavigate(Routes.AI_CHAT) },
+                                "Smart Search" to { onNavigate(Routes.AI_SEARCH) },
+                                "Prompt Library" to { onNavigate(Routes.PROMPT_LIBRARY) },
                                 "Saved Projects" to { onNavigate(Routes.PROJECTS) },
                                 "Odex Patcher" to { showOdexNotice = true },
                                 "Editor" to { onNavigate(Routes.AXML_VIEWER) },
@@ -390,8 +394,11 @@ fun HomeScreen(
         ) {
             // Top AI Studio Card + Global AI Command Bar
             item(key = "ai_studio_top") {
+                val activeProviderOk = settings.aiPrimaryApiKey.isNotBlank() ||
+                    settings.aiBackupApiKey.isNotBlank() ||
+                    settings.geminiApiKey.isNotBlank()
                 AiStudioHomeCard(
-                    hasApiKey = settings.geminiApiKey.isNotBlank(),
+                    hasApiKey = activeProviderOk,
                     aiEnabled = settings.aiEnabled,
                     prompt = aiPrompt,
                     onPromptChange = { aiPrompt = it },
@@ -403,6 +410,8 @@ fun HomeScreen(
                         }
                     },
                     onOpenAiSettings = { onNavigate(Routes.SETTINGS) },
+                    onOpenAiHub = { onNavigate(Routes.AI_HUB) },
+                    onOpenAiChat = { onNavigate(Routes.AI_CHAT) },
                     onInspectSelfApk = onInspectSelfApk
                 )
             }
@@ -607,6 +616,8 @@ private fun AiStudioHomeCard(
     onPromptChange: (String) -> Unit,
     onSendCommand: () -> Unit,
     onOpenAiSettings: () -> Unit,
+    onOpenAiHub: () -> Unit,
+    onOpenAiChat: () -> Unit,
     onInspectSelfApk: () -> Unit
 ) {
     Card(
@@ -649,7 +660,7 @@ private fun AiStudioHomeCard(
                         Text(
                             text = when {
                                 !aiEnabled -> "Mode Manual aktif (AI nonaktif di Settings)"
-                                hasApiKey -> "AI siap • Gunakan perintah di bawah atau buka APK"
+                                hasApiKey -> "AI siap • Buka AI Hub atau kirim perintah di bawah"
                                 else -> "Belum dikonfigurasi • Ketuk Atur API di kanan"
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -700,13 +711,25 @@ private fun AiStudioHomeCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                TextButton(
+                    onClick = onOpenAiHub,
+                    modifier = Modifier.testTag("quick_open_ai_hub")
+                ) {
+                    Text("AI Hub")
+                }
+                TextButton(
+                    onClick = onOpenAiChat,
+                    modifier = Modifier.testTag("quick_open_ai_chat")
+                ) {
+                    Text("Chat AI")
+                }
                 TextButton(
                     onClick = onInspectSelfApk,
                     modifier = Modifier.testTag("quick_inspect_self_chip")
                 ) {
-                    Text("Inspect Self APK")
+                    Text("Self APK")
                 }
             }
         }

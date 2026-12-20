@@ -19,4 +19,12 @@ object Routes {
     const val CHANGELOGS = "changelogs"
     const val ABOUT_MOD = "about_mod"
     const val PERMISSIONS = "permissions"
+    const val AI_HUB = "ai_hub"
+    const val AI_CHAT = "ai_chat"
+    const val AI_PROJECT_STUDIO = "ai_project_studio"
+    const val AI_SEARCH = "ai_search"
+    const val AI_CODE_DOCTOR = "ai_code_doctor"
+    const val PROJECT_HISTORY = "project_history"
+    const val COMMON_EDIT = "common_edit"
+    const val PROMPT_LIBRARY = "prompt_library"
 }
